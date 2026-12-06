@@ -17,14 +17,6 @@
 - When you find a code smell, look for the structural cause one layer deeper. The fix usually lives there, not where the smell shows up.
 - Never change production code or add a concept to it only to serve a test or a coverage number. Write code that is testable through its real interface.
 
-## Docstrings and Comments
-
-- Write few words in plain, correct English. One line if one line will do.
-- Delete a docstring or comment that only restates the name, signature or code.
-- Keep what the code cannot say: why, units, shapes, sources and traps.
-- No filler and no chains of "since", "so that", "which" or "because".
-- The same applies to Field descriptions and test Arrange/Act/Assert lines.
-
 ## Python
 
 - Follow the Functional Core, Imperative Shell pattern: pure logic at the core, side effects pushed to the boundary.
