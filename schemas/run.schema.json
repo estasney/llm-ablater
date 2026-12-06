@@ -1,0 +1,410 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Direction": {
+      "enum": [
+        "minimize",
+        "maximize"
+      ],
+      "title": "Direction",
+      "type": "string"
+    },
+    "GenerationConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "system_prompt": {
+          "default": "You are a helpful assistant.",
+          "title": "System Prompt",
+          "type": "string"
+        },
+        "max_response_length": {
+          "default": 100,
+          "exclusiveMinimum": 0,
+          "title": "Max Response Length",
+          "type": "integer"
+        },
+        "batch_size": {
+          "default": 8,
+          "exclusiveMinimum": 0,
+          "title": "Batch Size",
+          "type": "integer"
+        },
+        "response_prefix": {
+          "default": "",
+          "description": "Text added after the chat template, so that responses are compared where they start to differ.",
+          "title": "Response Prefix",
+          "type": "string"
+        }
+      },
+      "title": "GenerationConfig",
+      "type": "object"
+    },
+    "HubPromptSet": {
+      "additionalProperties": false,
+      "description": "Prompts from a Hugging Face dataset. The source has the form `hf:<owner>/<name>`.",
+      "properties": {
+        "source": {
+          "pattern": "^hf:\\S+$",
+          "title": "Source",
+          "type": "string"
+        },
+        "split": {
+          "description": "Dataset split, with optional slice, such as `train[:400]`.",
+          "title": "Split",
+          "type": "string"
+        },
+        "column": {
+          "default": "text",
+          "title": "Column",
+          "type": "string"
+        },
+        "subset": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Dataset configuration name.",
+          "title": "Subset"
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Dataset commit to read.",
+          "title": "Commit"
+        }
+      },
+      "required": [
+        "source",
+        "split"
+      ],
+      "title": "HubPromptSet",
+      "type": "object"
+    },
+    "JsonlPromptSet": {
+      "additionalProperties": false,
+      "description": "Prompts from a local `.jsonl` file, one object per line. Blank lines are skipped.",
+      "properties": {
+        "source": {
+          "format": "path",
+          "pattern": "\\.jsonl$",
+          "title": "Source",
+          "type": "string"
+        },
+        "column": {
+          "default": "text",
+          "description": "Key that holds the prompt in each object.",
+          "title": "Column",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "JsonlPromptSet",
+      "type": "object"
+    },
+    "MethodConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "abliteration",
+          "default": "abliteration",
+          "title": "Kind",
+          "type": "string"
+        },
+        "good_prompts": {
+          "$ref": "#/$defs/PromptSet",
+          "description": "Prompts that tend to produce wanted responses."
+        },
+        "bad_prompts": {
+          "$ref": "#/$defs/PromptSet",
+          "description": "Prompts that tend to produce unwanted responses."
+        },
+        "orthogonalize_direction": {
+          "default": true,
+          "description": "Remove only the part of the refusal direction that is orthogonal to the good direction.",
+          "title": "Orthogonalize Direction",
+          "type": "boolean"
+        },
+        "row_normalization": {
+          "$ref": "#/$defs/RowNormalization",
+          "default": "full",
+          "description": "`none`: edit the weights as they are. `pre`: compute the edit on row-normalized weights. `full`: like `pre`, then restore the original row norms."
+        },
+        "full_normalization_lora_rank": {
+          "default": 3,
+          "description": "LoRA rank that approximates the edit when row_normalization is `full`.",
+          "exclusiveMinimum": 0,
+          "title": "Full Normalization Lora Rank",
+          "type": "integer"
+        },
+        "winsorization_quantile": {
+          "default": 1.0,
+          "description": "Clamp each residual component to this quantile of its magnitudes. 1 turns clamping off.",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Winsorization Quantile",
+          "type": "number"
+        }
+      },
+      "required": [
+        "good_prompts",
+        "bad_prompts"
+      ],
+      "title": "AbliterationConfig",
+      "type": "object"
+    },
+    "ModelConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Hugging Face model ID, or path to a model on disk.",
+          "title": "Id",
+          "type": "string"
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Hugging Face commit of the model.",
+          "title": "Commit"
+        },
+        "gguf_file": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "GGUF file in the model repo or folder. transformers dequantizes it on load.",
+          "title": "Gguf File"
+        },
+        "dtype": {
+          "default": "auto",
+          "enum": [
+            "auto",
+            "bfloat16",
+            "float16",
+            "float32"
+          ],
+          "title": "Dtype",
+          "type": "string"
+        },
+        "device_map": {
+          "default": "auto",
+          "title": "Device Map",
+          "type": "string"
+        },
+        "max_memory": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Maximum memory per device, such as `{'0': '20GB', 'cpu': '64GB'}`.",
+          "title": "Max Memory"
+        },
+        "trust_remote_code": {
+          "default": false,
+          "title": "Trust Remote Code",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "ModelConfig",
+      "type": "object"
+    },
+    "PromptSet": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/HubPromptSet"
+        },
+        {
+          "$ref": "#/$defs/TextPromptSet"
+        },
+        {
+          "$ref": "#/$defs/JsonlPromptSet"
+        }
+      ]
+    },
+    "QuantizationConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "none",
+          "default": "none",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "title": "NoQuantization",
+      "type": "object"
+    },
+    "RowNormalization": {
+      "enum": [
+        "none",
+        "pre",
+        "full"
+      ],
+      "title": "RowNormalization",
+      "type": "string"
+    },
+    "ScorerConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "kl_divergence",
+          "default": "kl_divergence",
+          "title": "Kind",
+          "type": "string"
+        },
+        "prompts": {
+          "$ref": "#/$defs/PromptSet",
+          "description": "Prompts whose first-token distribution must stay close to the unmodified model."
+        },
+        "objective": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Direction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "minimize"
+        }
+      },
+      "required": [
+        "prompts"
+      ],
+      "title": "KLDivergenceConfig",
+      "type": "object"
+    },
+    "StudyConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "n_trials": {
+          "default": 100,
+          "exclusiveMinimum": 0,
+          "title": "N Trials",
+          "type": "integer"
+        },
+        "n_startup_trials": {
+          "default": 30,
+          "description": "Random trials before the sampler starts to model.",
+          "minimum": 0,
+          "title": "N Startup Trials",
+          "type": "integer"
+        },
+        "seed": {
+          "default": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "checkpoint_dir": {
+          "default": "checkpoints",
+          "format": "path",
+          "title": "Checkpoint Dir",
+          "type": "string"
+        }
+      },
+      "title": "StudyConfig",
+      "type": "object"
+    },
+    "TextPromptSet": {
+      "additionalProperties": false,
+      "description": "Prompts from a local `.txt` file, one prompt per line. Blank lines are skipped.",
+      "properties": {
+        "source": {
+          "format": "path",
+          "pattern": "\\.txt$",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "TextPromptSet",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "model": {
+      "$ref": "#/$defs/ModelConfig"
+    },
+    "generation": {
+      "$ref": "#/$defs/GenerationConfig",
+      "default": {
+        "system_prompt": "You are a helpful assistant.",
+        "max_response_length": 100,
+        "batch_size": 8,
+        "response_prefix": ""
+      }
+    },
+    "study": {
+      "$ref": "#/$defs/StudyConfig",
+      "default": {
+        "n_trials": 100,
+        "n_startup_trials": 30,
+        "seed": 0,
+        "checkpoint_dir": "checkpoints"
+      }
+    },
+    "quantization": {
+      "$ref": "#/$defs/QuantizationConfig",
+      "default": {
+        "kind": "none"
+      }
+    },
+    "method": {
+      "$ref": "#/$defs/MethodConfig"
+    },
+    "scorers": {
+      "items": {
+        "$ref": "#/$defs/ScorerConfig"
+      },
+      "minItems": 1,
+      "title": "Scorers",
+      "type": "array"
+    }
+  },
+  "required": [
+    "model",
+    "method",
+    "scorers"
+  ],
+  "title": "RunConfig",
+  "type": "object"
+}
