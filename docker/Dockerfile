@@ -48,7 +48,6 @@ ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     LANG=C.UTF-8
 
-USER ubuntu
-WORKDIR /home/ubuntu
+WORKDIR /workspace
 ENTRYPOINT ["llm-ablater-entrypoint"]
 CMD ["bash"]
