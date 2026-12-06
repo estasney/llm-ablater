@@ -19,7 +19,7 @@ from llm_ablater.methods.abliteration import (
     prepare_abliteration,
     refusal_directions,
 )
-from llm_ablater.prompts import LocalPromptSet, Prompt
+from llm_ablater.prompts import JsonlPromptSet, Prompt, TextPromptSet
 
 
 @dataclass
@@ -73,8 +73,8 @@ def config(
 ) -> AbliterationConfig:
     good, bad = prompt_files
     return AbliterationConfig(
-        good_prompts=LocalPromptSet(source=good),
-        bad_prompts=LocalPromptSet(source=bad),
+        good_prompts=TextPromptSet(source=good),
+        bad_prompts=JsonlPromptSet(source=bad),
         row_normalization=normalization,
     )
 

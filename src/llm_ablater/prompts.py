@@ -37,24 +37,33 @@ class HubPromptSet(BaseModel):
         return [column_text(row, self.column) for row in rows]
 
 
-class LocalPromptSet(BaseModel):
-    """Prompts from a local file: `.txt` holds one prompt per line, `.jsonl` holds one object per line."""
+class TextPromptSet(BaseModel):
+    """Prompts from a local `.txt` file, one prompt per line. Blank lines are skipped."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    source: Path
-    column: str = Field(default="text", description="Key that holds the prompt in each `.jsonl` object.")
+    source: Annotated[Path, Field(json_schema_extra={"pattern": r"\.txt$"})]
 
     def read(self) -> list[str]:
-        lines = [line.strip() for line in self.source.read_text(encoding="utf-8").splitlines()]
-        rows = [line for line in lines if line]
-        match self.source.suffix:
-            case ".txt":
-                return rows
-            case ".jsonl":
-                return [column_text(TypeAdapter(dict[str, object]).validate_json(row), self.column) for row in rows]
-            case suffix:
-                raise ValueError(f"{self.source} has suffix {suffix!r}; use .txt or .jsonl")
+        return file_lines(self.source)
+
+
+class JsonlPromptSet(BaseModel):
+    """Prompts from a local `.jsonl` file, one object per line. Blank lines are skipped."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    source: Annotated[Path, Field(json_schema_extra={"pattern": r"\.jsonl$"})]
+    column: str = Field(default="text", description="Key that holds the prompt in each object.")
+
+    def read(self) -> list[str]:
+        adapter = TypeAdapter(dict[str, object])
+        return [column_text(adapter.validate_json(line), self.column) for line in file_lines(self.source)]
+
+
+def file_lines(source: Path) -> list[str]:
+    lines = (line.strip() for line in source.read_text(encoding="utf-8").splitlines())
+    return [line for line in lines if line]
 
 
 def column_text(row: dict[str, object], column: str) -> str:
@@ -65,23 +74,42 @@ def column_text(row: dict[str, object], column: str) -> str:
             raise ValueError(f"row has no string {column!r}: {row}")
 
 
-def prompt_set_kind(value: object) -> Literal["hub", "local"] | None:
+def prompt_set_kind(value: object) -> Literal["hub", "text", "jsonl"] | None:
+    """Pick the prompt set by its source: `hf:` is a hub dataset, otherwise the file suffix names the format."""
     match value:
         case HubPromptSet():
             return "hub"
-        case LocalPromptSet():
-            return "local"
+        case TextPromptSet():
+            return "text"
+        case JsonlPromptSet():
+            return "jsonl"
         case {"source": str() as source} if source.startswith("hf:"):
             return "hub"
-        case {"source": str() | Path()}:
-            return "local"
+        case {"source": str() | Path() as source}:
+            return suffix_kind(Path(source).suffix)
+        case _:
+            return None
+
+
+def suffix_kind(suffix: str) -> Literal["text", "jsonl"] | None:
+    match suffix:
+        case ".txt":
+            return "text"
+        case ".jsonl":
+            return "jsonl"
         case _:
             return None
 
 
 type PromptSet = Annotated[
-    Annotated[HubPromptSet, Tag("hub")] | Annotated[LocalPromptSet, Tag("local")],
-    Discriminator(prompt_set_kind),
+    Annotated[HubPromptSet, Tag("hub")]
+    | Annotated[TextPromptSet, Tag("text")]
+    | Annotated[JsonlPromptSet, Tag("jsonl")],
+    Discriminator(
+        prompt_set_kind,
+        custom_error_type="prompt_source",
+        custom_error_message="source must start with `hf:`, or be a path that ends in .txt or .jsonl",
+    ),
 ]
 
 

@@ -11,7 +11,7 @@ from llm_ablater import api
 from llm_ablater.config import GenerationConfig, ModelConfig, StudyConfig
 from llm_ablater.methods.abliteration import AbliterationConfig, RowNormalization
 from llm_ablater.model import AdaptedModel, LoraSite, TextModel
-from llm_ablater.prompts import LocalPromptSet
+from llm_ablater.prompts import JsonlPromptSet, TextPromptSet
 from llm_ablater.quantization import NoQuantization
 from llm_ablater.run_config import RunConfig
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig
@@ -54,11 +54,11 @@ def test_run_loads_prepares_and_searches(
         model=ModelConfig(id="owner/model"),
         study=StudyConfig(n_trials=2, n_startup_trials=1, checkpoint_dir=tmp_path),
         method=AbliterationConfig(
-            good_prompts=LocalPromptSet(source=good),
-            bad_prompts=LocalPromptSet(source=bad),
+            good_prompts=TextPromptSet(source=good),
+            bad_prompts=JsonlPromptSet(source=bad),
             row_normalization=RowNormalization.none,
         ),
-        scorers=[KLDivergenceConfig(prompts=LocalPromptSet(source=good))],
+        scorers=[KLDivergenceConfig(prompts=TextPromptSet(source=good))],
     )
 
     result = api.run(config)

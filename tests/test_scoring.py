@@ -7,7 +7,7 @@ import torch
 from torch import Tensor
 
 from llm_ablater.evaluation import Evaluation
-from llm_ablater.prompts import LocalPromptSet, Prompt
+from llm_ablater.prompts import Prompt, TextPromptSet
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig, prepare_kl_divergence
 
 
@@ -51,7 +51,7 @@ def test_kl_divergence_is_zero_for_the_baseline_and_grows_with_change(prompt_fil
     Assert: the unchanged outputs score 0, and the shifted ones score above 0.
     """
     outputs = FakeOutputs()
-    scorer = prepare_kl_divergence(KLDivergenceConfig(prompts=LocalPromptSet(source=prompt_files[0])), outputs, "s")
+    scorer = prepare_kl_divergence(KLDivergenceConfig(prompts=TextPromptSet(source=prompt_files[0])), outputs, "s")
 
     unchanged = scorer.score(Evaluation(outputs))
     outputs.shift = 2.0
