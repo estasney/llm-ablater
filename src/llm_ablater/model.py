@@ -9,7 +9,7 @@ from typing import Protocol, cast
 import torch
 from jinja2 import TemplateError
 from peft import LoraConfig, get_peft_model
-from peft.tuners.lora.layer import Linear as LoraLinear
+from peft.tuners.lora.layer import LoraLayer
 from torch import Tensor
 from torch.nn import Linear, Module
 from transformers import AutoModelForCausalLM, AutoTokenizer, BatchEncoding, PreTrainedModel, PreTrainedTokenizerBase
@@ -230,13 +230,13 @@ def load_model(model: ModelConfig, generation: GenerationConfig, quantization: Q
 class LoraSite:
     """One editable matrix with its LoRA adapter. The edit is `lora_b @ lora_a`, added to the weight."""
 
-    def __init__(self, module: LoraLinear, quantization: QuantBackend) -> None:
+    def __init__(self, module: LoraLayer, quantization: QuantBackend) -> None:
         self.module = module
         self.quantization = quantization
 
     @property
     def device(self) -> torch.device:
-        return self.module.weight.device
+        return self.read_adapters()[0].weight.device
 
     def read_adapters(self) -> tuple[Linear, Linear]:
         match (self.module.lora_A["default"], self.module.lora_B["default"]):
@@ -247,12 +247,8 @@ class LoraSite:
 
     def read_base_weight(self) -> Tensor:
         """The full-precision base weight, flattened to (out, in)."""
-        match self.module.base_layer:
-            case Linear() as layer:
-                weight = self.quantization.dequantize_weight(layer)
-                return weight.view(weight.shape[0], -1)
-            case other:
-                raise TypeError(f"base layer is {type(other).__name__}, not Linear")
+        weight = self.quantization.dequantize_weight(self.module.get_base_layer())
+        return weight.view(weight.shape[0], -1)
 
     def write_factors(self, lora_a: Tensor, lora_b: Tensor) -> None:
         adapter_a, adapter_b = self.read_adapters()
@@ -298,12 +294,10 @@ class AdaptedModel:
             site.reset_adapters()
 
 
-def require_lora_linear(module: Module) -> LoraLinear:
-    match module:
-        case LoraLinear():
-            return module
-        case _:
-            raise TypeError(f"{type(module).__name__} has no LoRA adapter")
+def require_lora_layer(module: Module) -> LoraLayer:
+    if isinstance(module, LoraLayer):
+        return module
+    raise TypeError(f"{type(module).__name__} has no LoRA adapter")
 
 
 def attach_adapters(loaded: LoadedModel, quantization: QuantBackend, lora_rank: int) -> AdaptedModel:
@@ -324,7 +318,7 @@ def attach_adapters(loaded: LoadedModel, quantization: QuantBackend, lora_rank: 
     targets = [
         {
             component: [
-                LoraSite(require_lora_linear(loaded.network.get_submodule(path)), quantization) for path in group
+                LoraSite(require_lora_layer(loaded.network.get_submodule(path)), quantization) for path in group
             ]
             for component, group in layer.items()
         }

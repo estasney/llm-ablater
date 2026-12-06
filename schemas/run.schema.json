@@ -1,6 +1,34 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
+    "Bnb4bitQuantization": {
+      "additionalProperties": false,
+      "description": "bitsandbytes NF4 with double quantization.",
+      "properties": {
+        "kind": {
+          "const": "bnb_4bit",
+          "default": "bnb_4bit",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "title": "Bnb4bitQuantization",
+      "type": "object"
+    },
+    "Bnb8bitQuantization": {
+      "additionalProperties": false,
+      "description": "bitsandbytes LLM.int8().",
+      "properties": {
+        "kind": {
+          "const": "bnb_8bit",
+          "default": "bnb_8bit",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "title": "Bnb8bitQuantization",
+      "type": "object"
+    },
     "Direction": {
       "enum": [
         "minimize",
@@ -37,6 +65,40 @@
         }
       },
       "title": "GenerationConfig",
+      "type": "object"
+    },
+    "HqqQuantization": {
+      "additionalProperties": false,
+      "description": "Half-Quadratic Quantization.",
+      "properties": {
+        "kind": {
+          "const": "hqq",
+          "default": "hqq",
+          "title": "Kind",
+          "type": "string"
+        },
+        "nbits": {
+          "default": 4,
+          "description": "Bits per weight.",
+          "enum": [
+            1,
+            2,
+            3,
+            4,
+            8
+          ],
+          "title": "Nbits",
+          "type": "integer"
+        },
+        "group_size": {
+          "default": 64,
+          "description": "Weights that share one scale and zero point.",
+          "exclusiveMinimum": 0,
+          "title": "Group Size",
+          "type": "integer"
+        }
+      },
+      "title": "HqqQuantization",
       "type": "object"
     },
     "HubPromptSet": {
@@ -244,6 +306,19 @@
       "title": "ModelConfig",
       "type": "object"
     },
+    "NoQuantization": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "none",
+          "default": "none",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "title": "NoQuantization",
+      "type": "object"
+    },
     "PromptSet": {
       "oneOf": [
         {
@@ -256,19 +331,6 @@
           "$ref": "#/$defs/JsonlPromptSet"
         }
       ]
-    },
-    "QuantizationConfig": {
-      "additionalProperties": false,
-      "properties": {
-        "kind": {
-          "const": "none",
-          "default": "none",
-          "title": "Kind",
-          "type": "string"
-        }
-      },
-      "title": "NoQuantization",
-      "type": "object"
     },
     "RowNormalization": {
       "enum": [
@@ -383,10 +445,33 @@
       }
     },
     "quantization": {
-      "$ref": "#/$defs/QuantizationConfig",
       "default": {
         "kind": "none"
-      }
+      },
+      "discriminator": {
+        "mapping": {
+          "bnb_4bit": "#/$defs/Bnb4bitQuantization",
+          "bnb_8bit": "#/$defs/Bnb8bitQuantization",
+          "hqq": "#/$defs/HqqQuantization",
+          "none": "#/$defs/NoQuantization"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/NoQuantization"
+        },
+        {
+          "$ref": "#/$defs/Bnb4bitQuantization"
+        },
+        {
+          "$ref": "#/$defs/Bnb8bitQuantization"
+        },
+        {
+          "$ref": "#/$defs/HqqQuantization"
+        }
+      ],
+      "title": "Quantization"
     },
     "method": {
       "$ref": "#/$defs/MethodConfig"

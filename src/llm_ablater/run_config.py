@@ -20,7 +20,7 @@ class RunConfig(BaseModel):
     model: ModelConfig
     generation: GenerationConfig = GenerationConfig()
     study: StudyConfig = StudyConfig()
-    quantization: QuantizationConfig = NoQuantization()
+    quantization: QuantizationConfig = Field(default=NoQuantization(), discriminator="kind")
     method: MethodConfig
     scorers: list[ScorerConfig] = Field(min_length=1)
 

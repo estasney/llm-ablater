@@ -4,15 +4,18 @@ from peft.tuners.lora.layer import Linear as LoraLinear
 from torch.nn import Linear
 
 from llm_ablater.config import GenerationConfig
-from llm_ablater.model import AdaptedModel, LoraSite, TextModel, require_lora_linear
+from llm_ablater.model import AdaptedModel, LoraSite, TextModel, require_lora_layer
 from llm_ablater.quantization import NoQuantization
 from tests.fakes import FakeGenerator, FakeTokenizer
 
 
-def site() -> LoraSite:
+def lora_linear() -> LoraLinear:
     torch.manual_seed(0)
-    module = LoraLinear(Linear(4, 3), "default", LoraConfig(r=1, lora_alpha=1), r=1, lora_alpha=1)
-    return LoraSite(module, NoQuantization())
+    return LoraLinear(Linear(4, 3), "default", LoraConfig(r=1, lora_alpha=1), r=1, lora_alpha=1)
+
+
+def site() -> LoraSite:
+    return LoraSite(lora_linear(), NoQuantization())
 
 
 def test_site_adds_the_written_product_and_reset_removes_it() -> None:
@@ -21,17 +24,18 @@ def test_site_adds_the_written_product_and_reset_removes_it() -> None:
     Act: write factors, run the layer, then reset and run it again.
     Assert: the output gains `x A^T B^T`, and reset gives the base output.
     """
-    lora = site()
+    module = lora_linear()
+    lora = LoraSite(module, NoQuantization())
     x = torch.randn(2, 4)
-    base = lora.module.base_layer(x)
+    base = module.base_layer(x)
     lora_a, lora_b = torch.ones(1, 4), torch.arange(3.0).view(3, 1)
 
     lora.write_factors(lora_a, lora_b)
-    edited = lora.module(x)
+    edited = module(x)
     lora.reset_adapters()
 
     assert torch.allclose(edited, base + x @ (lora_b @ lora_a).T, atol=1e-6), "Expected the edit to add B A."
-    assert torch.allclose(lora.module(x), base), "Expected reset to restore the base output."
+    assert torch.allclose(module(x), base), "Expected reset to restore the base output."
     assert lora.read_base_weight().shape == (3, 4), "Expected the base weight as (out, in)."
     assert lora.device == torch.device("cpu")
 
@@ -65,7 +69,7 @@ def test_plain_linear_has_no_adapter() -> None:
     Assert: the read fails.
     """
     try:
-        require_lora_linear(Linear(2, 2))
+        require_lora_layer(Linear(2, 2))
     except TypeError as error:
         assert "has no LoRA adapter" in str(error)
     else:
