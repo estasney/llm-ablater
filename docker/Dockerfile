@@ -35,17 +35,13 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 FROM ${CUDA_IMAGE} AS runtime
 
-# Ubuntu images have the user ubuntu with UID 1000. The app user takes that UID to match a usual host user.
-RUN userdel --remove ubuntu \
- && useradd --create-home --uid 1000 --user-group app
-
 COPY --from=build /opt/python /opt/python
-COPY --from=build --chown=app:app /opt/venv /opt/venv
+COPY --from=build /opt/venv /opt/venv
 
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     LANG=C.UTF-8
 
-USER app
-WORKDIR /home/app
+USER ubuntu
+WORKDIR /home/ubuntu
 CMD ["python"]
