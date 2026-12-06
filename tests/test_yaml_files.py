@@ -1,12 +1,14 @@
 from pathlib import Path
 
 import pytest
+import yaml
 
-from llm_ablater.cli.yaml_files import load_run_config, render_run_config_schema
+from llm_ablater.cli.yaml_files import reading_yaml_file, render_run_config_schema
 from llm_ablater.errors import CommandError
+from llm_ablater.run_config import RunConfig
 
 
-def test_load_run_config_reports_invalid_yaml(tmp_path: Path) -> None:
+def test_reading_yaml_file_reports_invalid_yaml(tmp_path: Path) -> None:
     """
     Arrange: a config file that is not valid YAML.
     Act: load it as a run config.
@@ -15,11 +17,11 @@ def test_load_run_config_reports_invalid_yaml(tmp_path: Path) -> None:
     path = tmp_path / "run.yaml"
     path.write_text("model: [unclosed\n", encoding="utf-8")
 
-    with pytest.raises(CommandError, match=r"run\.yaml is not valid YAML"):
-        load_run_config(path)
+    with pytest.raises(CommandError, match=r"run\.yaml is not valid YAML"), reading_yaml_file(path, "run config"):
+        RunConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
-def test_load_run_config_reports_the_path_of_each_problem(tmp_path: Path) -> None:
+def test_reading_yaml_file_reports_the_path_of_each_problem(tmp_path: Path) -> None:
     """
     Arrange: a config file with an unknown model field and an unknown scorer field.
     Act: load it as a run config.
@@ -41,8 +43,8 @@ def test_load_run_config_reports_the_path_of_each_problem(tmp_path: Path) -> Non
         encoding="utf-8",
     )
 
-    with pytest.raises(CommandError) as raised:
-        load_run_config(path)
+    with pytest.raises(CommandError) as raised, reading_yaml_file(path, "run config"):
+        RunConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
 
     lines = str(raised.value).splitlines()
     assert lines[0] == f"{path} is not a valid run config:"

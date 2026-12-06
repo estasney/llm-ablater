@@ -1,8 +1,10 @@
 from pathlib import Path
 
 import pytest
+import yaml
 
-from llm_ablater.cli.yaml_files import load_run_config
+from llm_ablater.cli.yaml_files import reading_yaml_file
+from llm_ablater.run_config import RunConfig
 
 
 @pytest.mark.parametrize(
@@ -14,6 +16,7 @@ def test_example_parses_as_a_run_config(path: Path) -> None:
     Act: load it as a run config.
     Assert: it loads, so the examples stay in step with the config.
     """
-    config = load_run_config(path)
+    with reading_yaml_file(path, "run config"):
+        config = RunConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
 
     assert config.scorers, f"Expected scorers in {path}."

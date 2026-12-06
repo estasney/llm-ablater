@@ -22,11 +22,6 @@ def reading_yaml_file(path: Path | str, kind: str) -> Generator[None]:
         raise CommandError("\n".join([f"{path} is not a valid {kind}:", *problems])) from error
 
 
-def load_run_config(path: Path) -> RunConfig:
-    with reading_yaml_file(path, "run config"):
-        return RunConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
-
-
 def render_run_config_schema() -> str:
     """The JSON schema of run config files, as `schemas/run.schema.json` holds it."""
     schema = {"$schema": GenerateJsonSchema.schema_dialect, **RunConfig.model_json_schema()}
