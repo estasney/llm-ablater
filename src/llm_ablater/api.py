@@ -1,4 +1,4 @@
-"""Script entry. CLI uses it too."""
+"""Script entry. CLI use too."""
 
 from typing import assert_never
 
@@ -16,7 +16,7 @@ from llm_ablater.study import ExistingStudy, StudyResult, run_study
 def run_ablation(
     config: RunConfig, existing: ExistingStudy = ExistingStudy.resume
 ) -> StudyResult[AbliterationParameters]:
-    """Load, read baselines, search."""
+
     transformers.set_seed(config.study.seed)
     system_prompt = config.generation.system_prompt
     with torch.inference_mode():
@@ -32,7 +32,7 @@ def run_ablation(
 
 
 def prepare_scorer(config: ScorerConfig, model: OutputSource, system_prompt: str) -> Scorer:
-    """Call before any edit."""
+    """Call before edit."""
     match config:
         case KLDivergenceConfig():
             return prepare_kl_divergence(config, model, system_prompt)

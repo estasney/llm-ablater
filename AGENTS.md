@@ -19,11 +19,11 @@
 
 ## Docstrings and Comments
 
-- Caveman style. Few word. One word if one word do.
-- No restating name, signature or code. Nothing to add, no docstring.
-- Keep what code cannot say: why, units, shapes, sources, gotchas.
-- No filler: drop "the", "this", "that is". No "since", "so that", "which", "because" chains.
-- One line if one line do. Same for Field descriptions and test Arrange/Act/Assert lines.
+- Caveman write. Few word. One word if one word do.
+- Say nothing new, no docstring. No comment. Delete.
+- Keep what code not say. Why, unit, shape, source, trap.
+- No "the", "a", "this". No "since", "so that", "which", "because" chain.
+- One line if one line do. Field description and Arrange/Act/Assert too.
 
 ## Python
 

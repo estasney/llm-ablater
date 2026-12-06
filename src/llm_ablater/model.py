@@ -1,4 +1,4 @@
-"""Model in two stages. Loaded as is, then with LoRA adapters holding edits."""
+"""Model two stage. Load. Then LoRA adapter hold edit."""
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -46,12 +46,12 @@ class ChatTokenizer(Protocol):
 
 
 def format_fixed_date(format: str) -> str:
-    """Some templates insert today's date. Fixed date, same prompt every day."""
+    """Some template put today date. Fixed date, same prompt every day."""
     return datetime(2026, 1, 1, tzinfo=UTC).strftime(format)
 
 
 def detect_system_role(tokenizer: ChatTokenizer) -> bool:
-    """Some templates reject system message, some drop it. Render one, look."""
+    """Some template reject system message, some drop. Render, look."""
     sentinel = "LLM_ABLATER_SYSTEM_ROLE_PROBE"
     try:
         rendered = tokenizer.apply_chat_template(
@@ -102,7 +102,7 @@ class TextModel:
     def generate(
         self, prompts: Sequence[Prompt], max_new_tokens: int, **options: bool
     ) -> tuple[int, GenerateDecoderOnlyOutput]:
-        """Prompt length in tokens, `generate` output."""
+        """Prompt token length, `generate` output."""
         inputs = self.tokenizer(
             self.render_chat_texts(prompts), return_tensors="pt", padding=True, return_token_type_ids=False
         ).to(self.device)
@@ -132,7 +132,7 @@ class TextModel:
         return self.tokenizer.batch_decode(output.sequences[:, prompt_length:], skip_special_tokens=True)
 
     def compute_logits(self, prompts: Sequence[Prompt]) -> Tensor:
-        """First response token logits. Shape (prompt, vocabulary)."""
+        """First response token. Shape (prompt, vocabulary)."""
         return torch.cat([self.compute_batch_logits(batch) for batch in batched(prompts, self.generation.batch_size)])
 
     def compute_batch_logits(self, prompts: Sequence[Prompt]) -> Tensor:
@@ -144,7 +144,7 @@ class TextModel:
                 raise ValueError("generate returned no logits")
 
     def compute_residual_means(self, prompts: Sequence[Prompt], winsorization_quantile: float) -> Tensor:
-        """Mean residual, first response token. Shape (layer + 1, hidden). Row 0 embeddings."""
+        """First response token. Shape (layer + 1, hidden). Row 0 embedding."""
         if not prompts:
             raise ValueError("prompts must not be empty")
         sums = [
@@ -165,7 +165,7 @@ class TextModel:
 
 
 def winsorize_residuals(residuals: Tensor, quantile: float) -> Tensor:
-    """Clamp each vector to quantile of its component magnitudes. 1 no-op."""
+    """Clamp each vector to own magnitude quantile. 1 no-op."""
     if quantile >= 1:
         return residuals
     thresholds = torch.quantile(residuals.abs(), quantile, dim=-1, keepdim=True)
@@ -187,7 +187,7 @@ def load_model(model: ModelConfig, generation: GenerationConfig, quantization: Q
             raise TypeError(f"{model.id} tokenizer is not a PreTrainedTokenizerBase")
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
-    # Decoder-only generation needs left pad.
+    # Decoder-only generate need left pad.
     tokenizer.padding_side = "left"
     match model.dtype:
         case "auto":
@@ -219,7 +219,7 @@ def load_model(model: ModelConfig, generation: GenerationConfig, quantization: Q
 
 
 class LoraSite:
-    """Edit is `lora_b @ lora_a`, added to weight."""
+    """Edit = `lora_b @ lora_a`, add to weight."""
 
     def __init__(self, module: LoraLayer, quantization: QuantBackend) -> None:
         self.module = module
@@ -278,7 +278,7 @@ class AdaptedModel:
         return sorted({component for layer in self.sites for component in layer})
 
     def reset_adapters(self) -> None:
-        """Back to base model."""
+
         for site in (site for layer in self.sites for sites in layer.values() for site in sites):
             site.reset_adapters()
 
@@ -290,7 +290,7 @@ def require_lora_layer(module: Module) -> LoraLayer:
 
 
 def attach_adapters(loaded: LoadedModel, quantization: QuantBackend, lora_rank: int) -> AdaptedModel:
-    """PEFT swaps matrices in place. Text model uses adapters after."""
+    """PEFT swap matrix in place. Text model use adapter after."""
     paths = find_layer_paths(loaded.network, loaded.network.config.model_type)
     config = LoraConfig(
         r=lora_rank,

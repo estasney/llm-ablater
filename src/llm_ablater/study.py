@@ -1,4 +1,4 @@
-"""Parameter search. Trial edits, scores, records."""
+"""Parameter search. Trial edit, score, record."""
 
 import logging
 from enum import Enum
@@ -28,7 +28,7 @@ class StudyModel(EditableModel, Protocol):
 
 
 class ExistingStudy(Enum):
-    """Checkpoint already holds study for this model."""
+    """Checkpoint already hold study for this model."""
 
     resume = "resume"
     restart = "restart"

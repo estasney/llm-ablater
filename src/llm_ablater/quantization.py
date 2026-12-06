@@ -1,6 +1,4 @@
-"""Quantization backends. Load arguments, full-precision weight read.
-
-bitsandbytes 4-bit ported from Heretic (https://github.com/p-e-w/heretic),
+"""bitsandbytes 4-bit ported from Heretic (https://github.com/p-e-w/heretic),
 Copyright (C) 2025-2026 Philipp Emanuel Weidmann + contributors.
 """
 
@@ -19,11 +17,11 @@ from transformers import BitsAndBytesConfig, HqqConfig
 
 class QuantBackend(Protocol):
     def build_model_kwargs(self, dtype: torch.dtype) -> dict[str, object]:
-        """`from_pretrained` kwargs. `dtype` is quantized compute dtype."""
+        """`dtype` = quantized layer compute dtype."""
         ...
 
     def dequantize_weight(self, layer: Module) -> Tensor:
-        """Base layer under LoRA. float32, layer's own shape."""
+        """Base layer under LoRA. float32, layer own shape."""
         ...
 
 

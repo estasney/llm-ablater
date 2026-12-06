@@ -1,4 +1,4 @@
-"""Ablation method interface. Baselines already read."""
+"""Method interface. Baseline already read."""
 
 from collections.abc import Mapping, Sequence
 from typing import Protocol
@@ -10,7 +10,7 @@ from torch import Tensor
 
 
 class EditSite(Protocol):
-    """Edit is low-rank factor product, added to weight."""
+    """Edit = low-rank factor product, add to weight."""
 
     @property
     def device(self) -> torch.device: ...
@@ -35,16 +35,12 @@ class EditableModel(Protocol):
     def components(self) -> list[str]: ...
 
     @property
-    def targets(self) -> Sequence[Mapping[str, Sequence[EditSite]]]:
-        """Per layer, by component."""
-        ...
+    def targets(self) -> Sequence[Mapping[str, Sequence[EditSite]]]: ...
 
 
 class Method[P: BaseModel](Protocol):
     @property
-    def lora_rank(self) -> int:
-        """Factor rank."""
-        ...
+    def lora_rank(self) -> int: ...
 
     @property
     def parameters_type(self) -> type[P]: ...
@@ -52,5 +48,5 @@ class Method[P: BaseModel](Protocol):
     def suggest_parameters(self, trial: BaseTrial, model: EditableModel) -> P: ...
 
     def apply_parameters(self, model: EditableModel, parameters: P) -> None:
-        """Edits are zero on entry."""
+        """Edit zero on entry."""
         ...

@@ -1,5 +1,3 @@
-"""Settings shared by run stages."""
-
 from enum import Enum
 from pathlib import Path
 from typing import Literal
@@ -16,10 +14,10 @@ class ModelConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     id: str = Field(description="Hugging Face model ID or local path.")
-    commit: str | None = Field(default=None, description="Hugging Face commit.")
+    commit: str | None = Field(default=None, description="Hub commit.")
     gguf_file: str | None = Field(
         default=None,
-        description="GGUF file in repo or folder. Dequantized on load.",
+        description="GGUF file. Dequantize on load.",
     )
     dtype: Literal["auto", "bfloat16", "float16", "float32"] = "auto"
     device_map: str = "auto"
@@ -37,7 +35,7 @@ class GenerationConfig(BaseModel):
     batch_size: PositiveInt = 8
     response_prefix: str = Field(
         default="",
-        description="Text after chat template. Compare responses where they differ.",
+        description="Text after chat template. Compare where response differ.",
     )
 
 
@@ -45,6 +43,6 @@ class StudyConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     n_trials: PositiveInt = 100
-    n_startup_trials: NonNegativeInt = Field(default=30, description="Random trials before sampler models.")
+    n_startup_trials: NonNegativeInt = Field(default=30, description="Random trial before sampler model.")
     seed: int = 0
     checkpoint_dir: Path = Path("checkpoints")

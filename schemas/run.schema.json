@@ -59,7 +59,7 @@
         },
         "response_prefix": {
           "default": "",
-          "description": "Text after chat template. Compare responses where they differ.",
+          "description": "Text after chat template. Compare where response differ.",
           "title": "Response Prefix",
           "type": "string"
         }
@@ -111,7 +111,7 @@
           "type": "string"
         },
         "split": {
-          "description": "Split, optional slice. Example `train[:400]`.",
+          "description": "Split, maybe slice. Example `train[:400]`.",
           "title": "Split",
           "type": "string"
         },
@@ -156,7 +156,7 @@
     },
     "JsonlPromptSet": {
       "additionalProperties": false,
-      "description": "Local `.jsonl`. One object per line. Blank lines skipped.",
+      "description": "One object per line. Skip blank.",
       "properties": {
         "source": {
           "format": "path",
@@ -188,33 +188,33 @@
         },
         "good_prompts": {
           "$ref": "#/$defs/PromptSet",
-          "description": "Prompts giving wanted responses."
+          "description": "Prompt give wanted response."
         },
         "bad_prompts": {
           "$ref": "#/$defs/PromptSet",
-          "description": "Prompts giving unwanted responses."
+          "description": "Prompt give unwanted response."
         },
         "orthogonalize_direction": {
           "default": true,
-          "description": "Remove only refusal part orthogonal to good direction.",
+          "description": "Cut only refusal part orthogonal to good direction.",
           "title": "Orthogonalize Direction",
           "type": "boolean"
         },
         "row_normalization": {
           "$ref": "#/$defs/RowNormalization",
           "default": "full",
-          "description": "`none`: raw weights. `pre`: edit row-normalized weights. `full`: `pre`, then restore row norms."
+          "description": "`none` raw weight. `pre` edit normalized row. `full` `pre`, then restore row norm."
         },
         "full_normalization_lora_rank": {
           "default": 3,
-          "description": "LoRA rank for `full` row_normalization.",
+          "description": "LoRA rank for `full`.",
           "exclusiveMinimum": 0,
           "title": "Full Normalization Lora Rank",
           "type": "integer"
         },
         "winsorization_quantile": {
           "default": 1.0,
-          "description": "Clamp residual components to this magnitude quantile. 1 off.",
+          "description": "Clamp residual to magnitude quantile. 1 off.",
           "exclusiveMinimum": 0,
           "maximum": 1,
           "title": "Winsorization Quantile",
@@ -246,7 +246,7 @@
             }
           ],
           "default": null,
-          "description": "Hugging Face commit.",
+          "description": "Hub commit.",
           "title": "Commit"
         },
         "gguf_file": {
@@ -259,7 +259,7 @@
             }
           ],
           "default": null,
-          "description": "GGUF file in repo or folder. Dequantized on load.",
+          "description": "GGUF file. Dequantize on load.",
           "title": "Gguf File"
         },
         "dtype": {
@@ -352,7 +352,7 @@
         },
         "prompts": {
           "$ref": "#/$defs/PromptSet",
-          "description": "Prompts whose first-token distribution must stay near base model."
+          "description": "First token distribution must stay near base model."
         },
         "objective": {
           "anyOf": [
@@ -383,7 +383,7 @@
         },
         "n_startup_trials": {
           "default": 30,
-          "description": "Random trials before sampler models.",
+          "description": "Random trial before sampler model.",
           "minimum": 0,
           "title": "N Startup Trials",
           "type": "integer"
@@ -405,7 +405,7 @@
     },
     "TextPromptSet": {
       "additionalProperties": false,
-      "description": "Local `.txt`. One prompt per line. Blank lines skipped.",
+      "description": "One prompt per line. Skip blank.",
       "properties": {
         "source": {
           "format": "path",

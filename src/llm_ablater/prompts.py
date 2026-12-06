@@ -1,5 +1,3 @@
-"""Prompt sources and readers."""
-
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,7 +19,7 @@ class HubPromptSet(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     source: Annotated[str, Field(pattern=r"^hf:\S+$")]
-    split: str = Field(description="Split, optional slice. Example `train[:400]`.")
+    split: str = Field(description="Split, maybe slice. Example `train[:400]`.")
     column: str = "text"
     subset: str | None = Field(default=None, description="Dataset config name.")
     commit: str | None = Field(default=None, description="Dataset commit.")
@@ -38,7 +36,7 @@ class HubPromptSet(BaseModel):
 
 
 class TextPromptSet(BaseModel):
-    """Local `.txt`. One prompt per line. Blank lines skipped."""
+    """One prompt per line. Skip blank."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -50,7 +48,7 @@ class TextPromptSet(BaseModel):
 
 
 class JsonlPromptSet(BaseModel):
-    """Local `.jsonl`. One object per line. Blank lines skipped."""
+    """One object per line. Skip blank."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -64,7 +62,7 @@ class JsonlPromptSet(BaseModel):
 
 
 def classify_prompt_set(value: object) -> Literal["hub", "text", "jsonl"] | None:
-    """`hf:` hub dataset. Else file suffix picks format."""
+    """`hf:` hub dataset. Else file suffix pick format."""
     match value:
         case HubPromptSet():
             return "hub"
