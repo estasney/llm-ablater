@@ -1,0 +1,51 @@
+# Run make check on each pull request, and post the test coverage as a commit status.
+# CI installs the locked dependencies, the same as users get. The CUDA build of torch also runs on CPU.
+name: Check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main]
+    paths: ['src/**', 'tests/**', 'pyproject.toml', 'uv.lock', 'Makefile', 'sgconfig.yml', 'rules/**', 'rule-tests/**', '.github/workflows/check.yml']
+
+permissions:
+  contents: read
+  statuses: write
+
+concurrency:
+  group: check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: '3.13'
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked
+      - uses: actions/cache/restore@v5
+        with:
+          path: .hypothesis
+          key: hypothesis-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: hypothesis-
+      - run: make check
+      - uses: actions/cache/save@v5
+        if: ${{ !cancelled() }}
+        with:
+          path: .hypothesis
+          key: hypothesis-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Post the coverage
+        if: ${{ !cancelled() && hashFiles('.coverage') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          total=$(uv run coverage report --format=total) && state=success || state=failure
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$state" -f context=coverage -f description="$total%"
