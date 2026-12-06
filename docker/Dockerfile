@@ -35,6 +35,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 FROM ${CUDA_IMAGE} AS runtime
 
+# Triton compiles its GPU launcher with gcc at runtime.
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gcc libc6-dev \
+ && rm -rf /var/lib/apt/lists/*
+
 COPY --from=build /opt/python /opt/python
 COPY --from=build /opt/venv /opt/venv
 
