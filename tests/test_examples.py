@@ -6,7 +6,9 @@ import yaml
 from llm_ablater.run_config import RunConfig
 
 
-@pytest.mark.parametrize("path", sorted((Path(__file__).parents[1] / "examples").glob("*.yaml")), ids=lambda path: path.name)
+@pytest.mark.parametrize(
+    "path", sorted((Path(__file__).parents[1] / "examples").glob("*.yaml")), ids=lambda path: path.name
+)
 def test_example_parses_as_a_run_config(path: Path) -> None:
     """
     Arrange: an example config file.
