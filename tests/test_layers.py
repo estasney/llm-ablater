@@ -13,9 +13,9 @@ def decoder(layers: Module) -> Module:
 
 def test_llama_layout_gives_attention_and_mlp_paths() -> None:
     """
-    Arrange: a module tree with two decoder layers at `model.layers`.
-    Act: read the layer paths for a Llama.
-    Assert: each layer has the attention output and MLP down projection paths.
+    Arrange: two decoder layers at `model.layers`.
+    Act: Llama layer paths.
+    Assert: attention output, MLP down projection per layer.
     """
     paths = find_layer_paths(decoder(ModuleList([Module(), Module()])), "llama")
 
@@ -28,9 +28,9 @@ def test_llama_layout_gives_attention_and_mlp_paths() -> None:
 
 def test_unknown_model_type_and_wrong_layer_list_fail() -> None:
     """
-    Arrange: a module tree whose layer list is a plain module.
-    Act: read layer paths for an unknown model type, and for a Llama.
-    Assert: the unknown type fails by name, and the plain module fails as not a ModuleList.
+    Arrange: layer list is plain module.
+    Act: paths for unknown type, then Llama.
+    Assert: unknown fails by name. Plain module fails, not ModuleList.
     """
     with pytest.raises(ValueError, match="'unknown'"):
         find_layer_paths(decoder(ModuleList()), "unknown")

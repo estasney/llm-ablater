@@ -1,4 +1,4 @@
-"""Model outputs for one trial. Each output is made once and shared by all scorers."""
+"""Trial outputs. Made once, shared by scorers."""
 
 from collections.abc import Sequence
 from typing import Protocol
@@ -38,7 +38,7 @@ class Scorer(Protocol):
 
     @property
     def objective(self) -> Direction | None:
-        """The direction to optimize, or None for a score that is only reported."""
+        """None means report only."""
         ...
 
     def compute_score(self, evaluation: Evaluation) -> float: ...

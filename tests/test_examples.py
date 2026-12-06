@@ -12,9 +12,9 @@ from llm_ablater.run_config import RunConfig
 )
 def test_example_parses_as_a_run_config(path: Path) -> None:
     """
-    Arrange: an example config file.
-    Act: load it as a run config.
-    Assert: it loads, so the examples stay in step with the config.
+    Arrange: example config.
+    Act: load.
+    Assert: loads.
     """
     with reading_yaml_file(path, "run config"):
         config = RunConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))

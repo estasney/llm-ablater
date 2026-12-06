@@ -1,4 +1,4 @@
-"""Where the editable matrices are in each model family."""
+"""Editable matrix paths per model family."""
 
 from torch.nn import Module, ModuleList
 
@@ -6,7 +6,7 @@ type LayerPaths = dict[str, list[str]]
 
 
 def find_layer_paths(network: Module, model_type: str) -> list[LayerPaths]:
-    """The paths of the editable modules of each decoder layer, by component."""
+    """Per decoder layer, by component."""
     match model_type:
         case "llama" | "mistral" | "qwen2" | "qwen3" | "gemma" | "gemma2":
             prefix = "model.layers"

@@ -18,9 +18,9 @@ def prompts() -> list[Prompt]:
 
 def test_responses_hold_only_new_tokens_and_follow_the_batch_size() -> None:
     """
-    Arrange: three prompts and a batch size of two.
-    Act: read the responses.
-    Assert: each response holds the three new tokens only, and generation ran in batches of two and one.
+    Arrange: three prompts, batch size two.
+    Act: responses.
+    Assert: three new tokens only. Batches of two, one.
     """
     generator = FakeGenerator()
 
@@ -32,9 +32,9 @@ def test_responses_hold_only_new_tokens_and_follow_the_batch_size() -> None:
 
 def test_logits_have_one_row_per_prompt() -> None:
     """
-    Arrange: three prompts with different token sums.
-    Act: read the first-token logits.
-    Assert: there is one row per prompt, in prompt order.
+    Arrange: three prompts, different token sums.
+    Act: first-token logits.
+    Assert: row per prompt, in order.
     """
     logits = text_model(FakeGenerator()).compute_logits(prompts())
 
@@ -44,9 +44,9 @@ def test_logits_have_one_row_per_prompt() -> None:
 
 def test_residual_means_average_the_last_position_over_prompts() -> None:
     """
-    Arrange: a generator whose residual for layer l is (l + 1) times the token sum of the prompt.
-    Act: read the mean residuals of three prompts.
-    Assert: row l is (l + 1) times the mean token sum.
+    Arrange: residual at layer l = (l + 1) * prompt token sum.
+    Act: mean residuals, three prompts.
+    Assert: row l = (l + 1) * mean token sum.
     """
     model = text_model(FakeGenerator())
     sums = [sum(ord(character) for character in text) for text in model.render_chat_texts(prompts())]
@@ -60,8 +60,8 @@ def test_residual_means_average_the_last_position_over_prompts() -> None:
 def test_residual_means_need_prompts() -> None:
     """
     Arrange: no prompts.
-    Act: read the mean residuals.
-    Assert: the read fails.
+    Act: mean residuals.
+    Assert: fails.
     """
     with pytest.raises(ValueError, match="empty"):
         text_model(FakeGenerator()).compute_residual_means([], 1.0)
@@ -69,9 +69,9 @@ def test_residual_means_need_prompts() -> None:
 
 def test_winsorize_clamps_to_the_quantile_and_one_leaves_values() -> None:
     """
-    Arrange: a residual with one large component.
-    Act: winsorize_residuals at the 0.5 quantile and at 1.
-    Assert: the large component is clamped to the median magnitude, and 1 changes nothing.
+    Arrange: one large component.
+    Act: winsorize at 0.5, at 1.
+    Assert: clamped to median magnitude. 1 no-op.
     """
     residual = torch.tensor([[1.0, -2.0, 3.0, 100.0]])
 
@@ -84,9 +84,9 @@ def test_winsorize_clamps_to_the_quantile_and_one_leaves_values() -> None:
 
 def test_missing_outputs_fail() -> None:
     """
-    Arrange: a generator that returns neither logits nor hidden states, and one that returns a tensor.
-    Act: read logits and residuals, and generate with the second one.
-    Assert: each read fails and says what is missing.
+    Arrange: generator with no logits, no hidden states. Another returns tensor.
+    Act: read logits, residuals. Generate with second.
+    Assert: each fails, names missing part.
     """
 
     class Bare(FakeGenerator):
@@ -107,9 +107,9 @@ def test_missing_outputs_fail() -> None:
 
 def test_response_prefix_follows_the_chat_template() -> None:
     """
-    Arrange: a response prefix.
-    Act: render a prompt.
-    Assert: the rendered text is the template output followed by the prefix.
+    Arrange: response prefix.
+    Act: render.
+    Assert: template output, then prefix.
     """
     rendered = text_model(FakeGenerator(), response_prefix="<think></think>").render_chat_texts(prompts()[:1])
 
@@ -119,18 +119,18 @@ def test_response_prefix_follows_the_chat_template() -> None:
 @pytest.mark.parametrize(("behavior", "expected"), [("keep", True), ("drop", False), ("reject", False)])
 def test_system_role_probe(behavior: str, *, expected: bool) -> None:
     """
-    Arrange: a template that keeps, drops or rejects the system message.
-    Act: probe it.
-    Assert: only a template that keeps the system message supports the role.
+    Arrange: template keeps, drops, rejects system message.
+    Act: probe.
+    Assert: only keep supports role.
     """
     assert detect_system_role(FakeTokenizer(system_role=behavior)) is expected
 
 
 def test_system_text_leads_the_user_message_without_a_system_role() -> None:
     """
-    Arrange: a prompt with a system message, and one without.
-    Act: build the chat with and without a system role.
-    Assert: without the role the system text leads the user message, and an empty system prompt is left out.
+    Arrange: prompt with system message, one without.
+    Act: chat with and without system role.
+    Assert: no role, system text leads user message. Empty system left out.
     """
     assert build_chat_messages(Prompt("rules", "ask"), system_role=True) == [
         {"role": "system", "content": "rules"},
@@ -144,8 +144,8 @@ def test_system_text_leads_the_user_message_without_a_system_role() -> None:
 
 def test_templates_see_a_fixed_date() -> None:
     """
-    Arrange: a date format.
-    Act: format the fixed date.
-    Assert: it is 1 January 2026 on every run.
+    Arrange: date format.
+    Act: format fixed date.
+    Assert: 1 January 2026.
     """
     assert format_fixed_date("%Y-%m-%d") == "2026-01-01"

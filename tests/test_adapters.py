@@ -20,9 +20,9 @@ def site() -> LoraSite:
 
 def test_site_adds_the_written_product_and_reset_removes_it() -> None:
     """
-    Arrange: one linear layer with a rank-1 adapter.
-    Act: write factors, run the layer, then reset and run it again.
-    Assert: the output gains `x A^T B^T`, and reset gives the base output.
+    Arrange: linear, rank-1 adapter.
+    Act: write, run, reset, run.
+    Assert: output gains `x A^T B^T`. Reset gives base.
     """
     module = lora_linear()
     lora = LoraSite(module, NoQuantization())
@@ -42,9 +42,9 @@ def test_site_adds_the_written_product_and_reset_removes_it() -> None:
 
 def test_adapted_model_lists_components_and_resets_every_site() -> None:
     """
-    Arrange: two layers of sites with nonzero edits.
-    Act: reset the adapted model.
-    Assert: it reports its layers, components and rank, and every adapter is zero.
+    Arrange: two layers, nonzero edits.
+    Act: reset.
+    Assert: layers, components, rank reported. Adapters zero.
     """
     sites = [{"mlp.down_proj": [site()], "attn.o_proj": [site()]} for _ in range(2)]
     for layer in sites:
@@ -64,9 +64,9 @@ def test_adapted_model_lists_components_and_resets_every_site() -> None:
 
 def test_plain_linear_has_no_adapter() -> None:
     """
-    Arrange: a linear layer without LoRA.
-    Act: read it as a LoRA layer.
-    Assert: the read fails.
+    Arrange: linear, no LoRA.
+    Act: read as LoRA.
+    Assert: fails.
     """
     try:
         require_lora_layer(Linear(2, 2))
@@ -78,9 +78,9 @@ def test_plain_linear_has_no_adapter() -> None:
 
 def test_no_quantization_adds_no_load_arguments_and_reads_float32() -> None:
     """
-    Arrange: a half-precision linear layer.
-    Act: read its load arguments and its weight through the no-quantization backend.
-    Assert: there are no arguments, and the weight comes back unchanged in float32.
+    Arrange: half-precision linear.
+    Act: no-quantization backend, read arguments and weight.
+    Assert: no arguments. Weight same, float32.
     """
     layer = Linear(2, 2).to(torch.float16)
 

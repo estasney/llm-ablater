@@ -1,4 +1,4 @@
-"""Stand-ins for the transformers model and tokenizer, built from plain tensors."""
+"""Fake transformers model and tokenizer."""
 
 from collections.abc import Callable
 from typing import cast
@@ -11,7 +11,7 @@ from transformers.generation.utils import GenerateDecoderOnlyOutput
 
 
 class FakeTokenizer:
-    """Renders a chat as `role:content|` parts, and encodes each character as one token."""
+    """Chat renders `role:content|`. One token per character."""
 
     def __init__(self, *, system_role: str = "keep") -> None:
         self.system_role = system_role
@@ -51,7 +51,7 @@ class FakeTokenizer:
 
 
 class FakeGenerator:
-    """Answers each prompt with tokens 7, 8, 9... Logits and residuals depend on the sum of the prompt tokens."""
+    """Answers tokens 7, 8, 9... Logits, residuals from prompt token sum."""
 
     def __init__(self, layers: int = 2, hidden: int = 3, vocabulary: int = 5) -> None:
         self.layers = layers
@@ -75,8 +75,7 @@ class FakeGenerator:
                 for layer in range(self.layers + 1)
             ),
         )
-        # transformers annotates sequences as LongTensor and each step of hidden_states as a 1-tuple.
-        # Real outputs are a Tensor and a tuple of one tensor per layer, as here.
+        # transformers annotations wrong. Real outputs match these.
         return GenerateDecoderOnlyOutput(
             sequences=cast(torch.LongTensor, torch.cat([input_ids, answer], dim=1)),
             logits=(totals * torch.arange(self.vocabulary),) if kwargs.get("output_logits") else None,

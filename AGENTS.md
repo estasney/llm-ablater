@@ -17,6 +17,14 @@
 - When you find a code smell, look for the structural cause one layer deeper. The fix usually lives there, not where the smell shows up.
 - Never change production code or add a concept to it only to serve a test or a coverage number. Write code that is testable through its real interface.
 
+## Docstrings and Comments
+
+- Caveman style. Few word. One word if one word do.
+- No restating name, signature or code. Nothing to add, no docstring.
+- Keep what code cannot say: why, units, shapes, sources, gotchas.
+- No filler: drop "the", "this", "that is". No "since", "so that", "which", "because" chains.
+- One line if one line do. Same for Field descriptions and test Arrange/Act/Assert lines.
+
 ## Python
 
 - Follow the Functional Core, Imperative Shell pattern: pure logic at the core, side effects pushed to the boundary.

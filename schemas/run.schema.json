@@ -59,7 +59,7 @@
         },
         "response_prefix": {
           "default": "",
-          "description": "Text added after the chat template, so that responses are compared where they start to differ.",
+          "description": "Text after chat template. Compare responses where they differ.",
           "title": "Response Prefix",
           "type": "string"
         }
@@ -92,7 +92,7 @@
         },
         "group_size": {
           "default": 64,
-          "description": "Weights that share one scale and zero point.",
+          "description": "Weights per scale and zero point.",
           "exclusiveMinimum": 0,
           "title": "Group Size",
           "type": "integer"
@@ -103,7 +103,7 @@
     },
     "HubPromptSet": {
       "additionalProperties": false,
-      "description": "Prompts from a Hugging Face dataset. The source has the form `hf:<owner>/<name>`.",
+      "description": "Hugging Face dataset. Source `hf:<owner>/<name>`.",
       "properties": {
         "source": {
           "pattern": "^hf:\\S+$",
@@ -111,7 +111,7 @@
           "type": "string"
         },
         "split": {
-          "description": "Dataset split, with optional slice, such as `train[:400]`.",
+          "description": "Split, optional slice. Example `train[:400]`.",
           "title": "Split",
           "type": "string"
         },
@@ -130,7 +130,7 @@
             }
           ],
           "default": null,
-          "description": "Dataset configuration name.",
+          "description": "Dataset config name.",
           "title": "Subset"
         },
         "commit": {
@@ -143,7 +143,7 @@
             }
           ],
           "default": null,
-          "description": "Dataset commit to read.",
+          "description": "Dataset commit.",
           "title": "Commit"
         }
       },
@@ -156,7 +156,7 @@
     },
     "JsonlPromptSet": {
       "additionalProperties": false,
-      "description": "Prompts from a local `.jsonl` file, one object per line. Blank lines are skipped.",
+      "description": "Local `.jsonl`. One object per line. Blank lines skipped.",
       "properties": {
         "source": {
           "format": "path",
@@ -166,7 +166,7 @@
         },
         "column": {
           "default": "text",
-          "description": "Key that holds the prompt in each object.",
+          "description": "Prompt key.",
           "title": "Column",
           "type": "string"
         }
@@ -188,33 +188,33 @@
         },
         "good_prompts": {
           "$ref": "#/$defs/PromptSet",
-          "description": "Prompts that tend to produce wanted responses."
+          "description": "Prompts giving wanted responses."
         },
         "bad_prompts": {
           "$ref": "#/$defs/PromptSet",
-          "description": "Prompts that tend to produce unwanted responses."
+          "description": "Prompts giving unwanted responses."
         },
         "orthogonalize_direction": {
           "default": true,
-          "description": "Remove only the part of the refusal direction that is orthogonal to the good direction.",
+          "description": "Remove only refusal part orthogonal to good direction.",
           "title": "Orthogonalize Direction",
           "type": "boolean"
         },
         "row_normalization": {
           "$ref": "#/$defs/RowNormalization",
           "default": "full",
-          "description": "`none`: edit the weights as they are. `pre`: compute the edit on row-normalized weights. `full`: like `pre`, then restore the original row norms."
+          "description": "`none`: raw weights. `pre`: edit row-normalized weights. `full`: `pre`, then restore row norms."
         },
         "full_normalization_lora_rank": {
           "default": 3,
-          "description": "LoRA rank that approximates the edit when row_normalization is `full`.",
+          "description": "LoRA rank for `full` row_normalization.",
           "exclusiveMinimum": 0,
           "title": "Full Normalization Lora Rank",
           "type": "integer"
         },
         "winsorization_quantile": {
           "default": 1.0,
-          "description": "Clamp each residual component to this quantile of its magnitudes. 1 turns clamping off.",
+          "description": "Clamp residual components to this magnitude quantile. 1 off.",
           "exclusiveMinimum": 0,
           "maximum": 1,
           "title": "Winsorization Quantile",
@@ -232,7 +232,7 @@
       "additionalProperties": false,
       "properties": {
         "id": {
-          "description": "Hugging Face model ID, or path to a model on disk.",
+          "description": "Hugging Face model ID or local path.",
           "title": "Id",
           "type": "string"
         },
@@ -246,7 +246,7 @@
             }
           ],
           "default": null,
-          "description": "Hugging Face commit of the model.",
+          "description": "Hugging Face commit.",
           "title": "Commit"
         },
         "gguf_file": {
@@ -259,7 +259,7 @@
             }
           ],
           "default": null,
-          "description": "GGUF file in the model repo or folder. transformers dequantizes it on load.",
+          "description": "GGUF file in repo or folder. Dequantized on load.",
           "title": "Gguf File"
         },
         "dtype": {
@@ -291,7 +291,7 @@
             }
           ],
           "default": null,
-          "description": "Maximum memory per device, such as `{'0': '20GB', 'cpu': '64GB'}`.",
+          "description": "Max memory per device. Example `{'0': '20GB', 'cpu': '64GB'}`.",
           "title": "Max Memory"
         },
         "trust_remote_code": {
@@ -352,7 +352,7 @@
         },
         "prompts": {
           "$ref": "#/$defs/PromptSet",
-          "description": "Prompts whose first-token distribution must stay close to the unmodified model."
+          "description": "Prompts whose first-token distribution must stay near base model."
         },
         "objective": {
           "anyOf": [
@@ -383,7 +383,7 @@
         },
         "n_startup_trials": {
           "default": 30,
-          "description": "Random trials before the sampler starts to model.",
+          "description": "Random trials before sampler models.",
           "minimum": 0,
           "title": "N Startup Trials",
           "type": "integer"
@@ -405,7 +405,7 @@
     },
     "TextPromptSet": {
       "additionalProperties": false,
-      "description": "Prompts from a local `.txt` file, one prompt per line. Blank lines are skipped.",
+      "description": "Local `.txt`. One prompt per line. Blank lines skipped.",
       "properties": {
         "source": {
           "format": "path",
