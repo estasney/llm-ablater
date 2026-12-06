@@ -21,7 +21,7 @@ class RunConfig(BaseModel):
     generation: GenerationConfig = GenerationConfig()
     study: StudyConfig = StudyConfig()
     quantization: QuantizationConfig = NoQuantization()
-    method: MethodConfig = AbliterationConfig()
+    method: MethodConfig
     scorers: list[ScorerConfig] = Field(min_length=1)
 
     @property

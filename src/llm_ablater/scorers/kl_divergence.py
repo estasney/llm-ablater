@@ -8,7 +8,7 @@ from torch.nn import functional
 
 from llm_ablater.config import Direction
 from llm_ablater.evaluation import Evaluation, OutputSource
-from llm_ablater.prompts import HubPromptSet, Prompt, PromptSet, load_prompts
+from llm_ablater.prompts import Prompt, PromptSet, load_prompts
 
 
 class KLDivergenceConfig(BaseModel):
@@ -16,8 +16,7 @@ class KLDivergenceConfig(BaseModel):
 
     kind: Literal["kl_divergence"] = "kl_divergence"
     prompts: PromptSet = Field(
-        default=HubPromptSet(source="hf:mlabonne/harmless_alpaca", split="test[:100]"),
-        description="Prompts whose first-token distribution must stay close to the unmodified model.",
+        description="Prompts whose first-token distribution must stay close to the unmodified model."
     )
     objective: Direction | None = Direction.minimize
 

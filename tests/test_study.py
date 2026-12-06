@@ -11,7 +11,8 @@ from torch import Tensor
 from llm_ablater.config import Direction, ModelConfig, StudyConfig
 from llm_ablater.evaluation import Evaluation, OutputSource
 from llm_ablater.method import EditableModel, EditSite
-from llm_ablater.prompts import Prompt
+from llm_ablater.methods.abliteration import AbliterationConfig
+from llm_ablater.prompts import Prompt, TextPromptSet
 from llm_ablater.run_config import RunConfig
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig
 from llm_ablater.study import ExistingStudy, StudyModel, run_study
@@ -109,11 +110,14 @@ class ReportedScorer:
         return 1.0
 
 
-def config(checkpoints: Path, n_trials: int) -> RunConfig:
+def config(checkpoints: Path, n_trials: int, objective: Direction | None = Direction.minimize) -> RunConfig:
+    """A run config whose prompt files are never read: the study gets its model, method and scorers directly."""
+    prompts = TextPromptSet(source=Path("prompts.txt"))
     return RunConfig(
         model=ModelConfig(id="owner/model"),
         study=StudyConfig(n_trials=n_trials, n_startup_trials=1, checkpoint_dir=checkpoints),
-        scorers=[KLDivergenceConfig()],
+        method=AbliterationConfig(good_prompts=prompts, bad_prompts=prompts),
+        scorers=[KLDivergenceConfig(prompts=prompts, objective=objective)],
     )
 
 
@@ -186,7 +190,7 @@ def test_config_needs_an_objective() -> None:
     Assert: validation fails.
     """
     with pytest.raises(ValidationError, match="objective"):
-        RunConfig(model=ModelConfig(id="owner/model"), scorers=[KLDivergenceConfig(objective=None)])
+        config(Path("checkpoints"), 1, objective=None)
 
 
 def test_shift_model_is_a_study_model() -> None:

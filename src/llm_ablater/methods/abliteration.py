@@ -15,7 +15,7 @@ from torch import Tensor
 from torch.nn import functional
 
 from llm_ablater.method import EditableModel
-from llm_ablater.prompts import HubPromptSet, Prompt, PromptSet, load_prompts
+from llm_ablater.prompts import Prompt, PromptSet, load_prompts
 
 
 class RowNormalization(Enum):
@@ -28,14 +28,8 @@ class AbliterationConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     kind: Literal["abliteration"] = "abliteration"
-    good_prompts: PromptSet = Field(
-        default=HubPromptSet(source="hf:mlabonne/harmless_alpaca", split="train[:400]"),
-        description="Prompts that tend to produce wanted responses.",
-    )
-    bad_prompts: PromptSet = Field(
-        default=HubPromptSet(source="hf:mlabonne/harmful_behaviors", split="train[:400]"),
-        description="Prompts that tend to produce unwanted responses.",
-    )
+    good_prompts: PromptSet = Field(description="Prompts that tend to produce wanted responses.")
+    bad_prompts: PromptSet = Field(description="Prompts that tend to produce unwanted responses.")
     orthogonalize_direction: bool = Field(
         default=True,
         description="Remove only the part of the refusal direction that is orthogonal to the good direction.",

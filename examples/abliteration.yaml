@@ -1,0 +1,18 @@
+# Abliteration with the prompt sets and KL scorer that Heretic uses by default.
+model:
+  id: Qwen/Qwen3-4B-Instruct-2507
+
+method:
+  kind: abliteration
+  good_prompts:
+    source: hf:mlabonne/harmless_alpaca
+    split: train[:400]
+  bad_prompts:
+    source: hf:mlabonne/harmful_behaviors
+    split: train[:400]
+
+scorers:
+  - kind: kl_divergence
+    prompts:
+      source: hf:mlabonne/harmless_alpaca
+      split: test[:100]
