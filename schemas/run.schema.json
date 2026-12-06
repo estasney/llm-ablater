@@ -59,7 +59,7 @@
         },
         "response_prefix": {
           "default": "",
-          "description": "Text after the chat template, so responses compare where they differ.",
+          "description": "Text after the chat template.",
           "title": "Response Prefix",
           "type": "string"
         }
@@ -92,7 +92,7 @@
         },
         "group_size": {
           "default": 64,
-          "description": "Weights that share one scale and zero point.",
+          "description": "Quantization group size.",
           "exclusiveMinimum": 0,
           "title": "Group Size",
           "type": "integer"
@@ -111,7 +111,7 @@
           "type": "string"
         },
         "split": {
-          "description": "Split, with an optional slice, such as `train[:400]`.",
+          "description": "Split, such as `train[:400]`.",
           "title": "Split",
           "type": "string"
         },
@@ -166,7 +166,7 @@
         },
         "column": {
           "default": "text",
-          "description": "Key that holds the prompt.",
+          "description": "Prompt key.",
           "title": "Column",
           "type": "string"
         }
@@ -196,14 +196,14 @@
         },
         "orthogonalize_direction": {
           "default": true,
-          "description": "Remove only the refusal part orthogonal to the good direction.",
+          "description": "Orthogonalize the refusal direction to the good direction.",
           "title": "Orthogonalize Direction",
           "type": "boolean"
         },
         "row_normalization": {
           "$ref": "#/$defs/RowNormalization",
           "default": "full",
-          "description": "`none` edits raw weights. `pre` edits normalized rows. `full` is `pre`, then restores row norms."
+          "description": "`none`, `pre`, or `full` (`pre` plus restored row norms)."
         },
         "full_normalization_lora_rank": {
           "default": 3,
@@ -214,7 +214,7 @@
         },
         "winsorization_quantile": {
           "default": 1.0,
-          "description": "Clamp residuals to this magnitude quantile. 1 turns it off.",
+          "description": "Residual clamp quantile. 1 disables.",
           "exclusiveMinimum": 0,
           "maximum": 1,
           "title": "Winsorization Quantile",
@@ -259,7 +259,7 @@
             }
           ],
           "default": null,
-          "description": "GGUF file. Dequantized on load.",
+          "description": "GGUF file name.",
           "title": "Gguf File"
         },
         "dtype": {
@@ -291,7 +291,7 @@
             }
           ],
           "default": null,
-          "description": "Maximum memory per device, such as `{'0': '20GB', 'cpu': '64GB'}`.",
+          "description": "Max memory per device, such as `{'0': '20GB', 'cpu': '64GB'}`.",
           "title": "Max Memory"
         },
         "trust_remote_code": {
@@ -352,7 +352,7 @@
         },
         "prompts": {
           "$ref": "#/$defs/PromptSet",
-          "description": "Prompts whose first-token distribution should stay near the base model."
+          "description": "Prompts to compare."
         },
         "objective": {
           "anyOf": [
@@ -383,7 +383,7 @@
         },
         "n_startup_trials": {
           "default": 30,
-          "description": "Random trials before the sampler starts modeling.",
+          "description": "Random trials before TPE.",
           "minimum": 0,
           "title": "N Startup Trials",
           "type": "integer"

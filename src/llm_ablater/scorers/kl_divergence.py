@@ -15,7 +15,7 @@ class KLDivergenceConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     kind: Literal["kl_divergence"] = "kl_divergence"
-    prompts: PromptSet = Field(description="Prompts whose first-token distribution should stay near the base model.")
+    prompts: PromptSet = Field(description="Prompts to compare.")
     objective: Direction | None = Direction.minimize
 
 

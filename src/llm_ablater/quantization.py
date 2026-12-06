@@ -95,7 +95,7 @@ class HqqQuantization(BaseModel):
 
     kind: Literal["hqq"] = "hqq"
     nbits: Literal[1, 2, 3, 4, 8] = Field(default=4, description="Bits per weight.")
-    group_size: PositiveInt = Field(default=64, description="Weights that share one scale and zero point.")
+    group_size: PositiveInt = Field(default=64, description="Quantization group size.")
 
     def build_model_kwargs(self, dtype: torch.dtype) -> dict[str, object]:
         return {"quantization_config": HqqConfig(nbits=self.nbits, group_size=self.group_size)}

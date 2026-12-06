@@ -19,7 +19,7 @@ class HubPromptSet(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     source: Annotated[str, Field(pattern=r"^hf:\S+$")]
-    split: str = Field(description="Split, with an optional slice, such as `train[:400]`.")
+    split: str = Field(description="Split, such as `train[:400]`.")
     column: str = "text"
     subset: str | None = Field(default=None, description="Dataset configuration name.")
     commit: str | None = Field(default=None, description="Dataset commit.")
@@ -53,7 +53,7 @@ class JsonlPromptSet(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     source: Annotated[Path, Field(json_schema_extra={"pattern": r"\.jsonl$"})]
-    column: str = Field(default="text", description="Key that holds the prompt.")
+    column: str = Field(default="text", description="Prompt key.")
 
     def read_texts(self) -> list[str]:
         dataset = datasets.load_dataset("json", data_files=str(self.source), split="train")

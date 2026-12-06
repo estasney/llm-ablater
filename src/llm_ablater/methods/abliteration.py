@@ -32,20 +32,18 @@ class AbliterationConfig(BaseModel):
     bad_prompts: PromptSet = Field(description="Prompts that give unwanted responses.")
     orthogonalize_direction: bool = Field(
         default=True,
-        description="Remove only the refusal part orthogonal to the good direction.",
+        description="Orthogonalize the refusal direction to the good direction.",
     )
     row_normalization: RowNormalization = Field(
         default=RowNormalization.full,
-        description=(
-            "`none` edits raw weights. `pre` edits normalized rows. `full` is `pre`, then restores row norms."
-        ),
+        description=("`none`, `pre`, or `full` (`pre` plus restored row norms)."),
     )
     full_normalization_lora_rank: PositiveInt = Field(default=3, description="LoRA rank for `full` normalization.")
     winsorization_quantile: float = Field(
         default=1.0,
         gt=0,
         le=1,
-        description="Clamp residuals to this magnitude quantile. 1 turns it off.",
+        description="Residual clamp quantile. 1 disables.",
     )
 
 
