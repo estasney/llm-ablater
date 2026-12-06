@@ -1,14 +1,11 @@
-import json
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
 import yaml
 from pydantic import ValidationError
-from pydantic.json_schema import GenerateJsonSchema
 
 from llm_ablater.errors import CommandError
-from llm_ablater.run_config import RunConfig
 
 
 @contextmanager
@@ -20,9 +17,3 @@ def reading_yaml_file(path: Path | str, kind: str) -> Generator[None]:
     except ValidationError as error:
         problems = [f"  {'.'.join(str(part) for part in item['loc'])}: {item['msg']}" for item in error.errors()]
         raise CommandError("\n".join([f"{path} is not a valid {kind}:", *problems])) from error
-
-
-def render_run_config_schema() -> str:
-    """The JSON schema of run config files, as `schemas/run.schema.json` holds it."""
-    schema = {"$schema": GenerateJsonSchema.schema_dialect, **RunConfig.model_json_schema()}
-    return json.dumps(schema, indent=2) + "\n"

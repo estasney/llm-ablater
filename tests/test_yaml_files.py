@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from llm_ablater.cli.yaml_files import reading_yaml_file, render_run_config_schema
+from llm_ablater.cli.yaml_files import reading_yaml_file
 from llm_ablater.errors import CommandError
 from llm_ablater.run_config import RunConfig
 
@@ -49,16 +49,3 @@ def test_reading_yaml_file_reports_the_path_of_each_problem(tmp_path: Path) -> N
     lines = str(raised.value).splitlines()
     assert lines[0] == f"{path} is not a valid run config:"
     assert [line.split(":")[0] for line in lines[1:]] == ["  model.colour", "  scorers.0.n_tokens"]
-
-
-def test_committed_run_config_schema_matches_the_rendered_schema() -> None:
-    """
-    Arrange: read the committed file schemas/run.schema.json.
-    Act: render the run config schema.
-    Assert: the rendered schema is the same as the committed file.
-    """
-    committed = (Path(__file__).parents[1] / "schemas" / "run.schema.json").read_text(encoding="utf-8")
-
-    assert render_run_config_schema() == committed, (
-        "Expected schemas/run.schema.json to match the rendered run config schema."
-    )

@@ -18,8 +18,6 @@ IDE validation: put this line at the top of the config.
 # yaml-language-server: $schema=https://raw.githubusercontent.com/estasney/llm-ablater/main/schemas/run.schema.json
 ```
 
-`schemas/run.schema.json` comes from `llm_ablater.cli.yaml_files.render_run_config_schema()`. Write it again after a config model changes. A test checks it.
-
 ## Credit
 
 Port of [Heretic](https://github.com/p-e-w/heretic) by Philipp Emanuel Weidmann and contributors.
