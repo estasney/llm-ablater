@@ -1,5 +1,6 @@
 """The root configuration of a run."""
 
+from pathlib import Path
 from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -22,6 +23,12 @@ class RunConfig(BaseModel):
     quantization: QuantizationConfig = NoQuantization()
     method: MethodConfig = AbliterationConfig()
     scorers: list[ScorerConfig] = Field(min_length=1)
+
+    @property
+    def checkpoint_path(self) -> Path:
+        """The study journal of this model. Characters other than letters, digits, `_` and `-` become `--`."""
+        name = "".join(character if character.isalnum() or character in "_-" else "--" for character in self.model.id)
+        return self.study.checkpoint_dir / f"{name}.jsonl"
 
     @model_validator(mode="after")
     def require_objective(self) -> Self:

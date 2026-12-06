@@ -14,7 +14,7 @@ from llm_ablater.method import EditableModel, EditSite
 from llm_ablater.prompts import Prompt
 from llm_ablater.run_config import RunConfig
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig
-from llm_ablater.study import ExistingStudy, StudyModel, checkpoint_path, run_study
+from llm_ablater.study import ExistingStudy, StudyModel, run_study
 
 
 class Shift(BaseModel):
@@ -148,7 +148,7 @@ def test_study_records_each_trial_with_its_parameters_and_scores(tmp_path: Path)
     assert [trial.number for trial in result.best] == [
         min(result.trials, key=lambda trial: trial.scores["distance"]).number
     ]
-    assert checkpoint_path(config(tmp_path, 3)) == tmp_path / "owner--model.jsonl"
+    assert config(tmp_path, 3).checkpoint_path == tmp_path / "owner--model.jsonl"
 
 
 def test_resume_runs_only_the_missing_trials(tmp_path: Path) -> None:

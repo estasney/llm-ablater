@@ -52,11 +52,6 @@ class StudyResult[P: BaseModel](BaseModel):
     best: list[TrialRecord[P]]
 
 
-def checkpoint_path(config: RunConfig) -> Path:
-    name = "".join(character if character.isalnum() or character in "_-" else "--" for character in config.model.id)
-    return config.study.checkpoint_dir / f"{name}.jsonl"
-
-
 def open_storage(path: Path, existing: ExistingStudy, config: RunConfig) -> JournalStorage:
     path.parent.mkdir(parents=True, exist_ok=True)
     lock = JournalFileOpenLock(str(path))
@@ -112,7 +107,7 @@ def run_study[P: BaseModel](
 
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     study = optuna.create_study(
-        storage=open_storage(checkpoint_path(config), existing, config),
+        storage=open_storage(config.checkpoint_path, existing, config),
         study_name="llm-ablater",
         load_if_exists=True,
         directions=[optuna_direction(scorer.objective) for scorer in objectives if scorer.objective is not None],
