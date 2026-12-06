@@ -1,6 +1,6 @@
 [project]
 name = "llm-ablater"
-version = "0.0.3"
+version = "0.0.4"
 description = "Remove refusals and other behaviors from language models by weight ablation."
 readme = "README.md"
 authors = [{ name = "estasney", email = "estasney@users.noreply.github.com" }]
