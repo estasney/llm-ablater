@@ -12,8 +12,6 @@ uv add llm-ablater
 
 ## Config
 
-A run reads a YAML file. See `examples/`.
-
 IDE validation: put this line at the top of the config.
 
 ```yaml
