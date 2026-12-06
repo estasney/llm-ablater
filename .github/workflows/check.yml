@@ -1,19 +1,25 @@
 # Run make check on each pull request, and post the test coverage as a commit status.
 # CI installs the locked dependencies, the same as users get. The CUDA build of torch also runs on CPU.
+# The uv cache keeps the downloaded wheels (torch and CUDA are about 3 GB). Only runs on main save it:
+# a pull request reads the cache of main, and a cache per pull request would fill the 10 GB limit.
 name: Check
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
-    paths: ['src/**', 'tests/**', 'schemas/**', 'pyproject.toml', 'uv.lock', 'Makefile', 'sgconfig.yml', 'rules/**', 'rule-tests/**', '.github/workflows/check.yml']
+    paths: &paths ['src/**', 'tests/**', 'schemas/**', 'pyproject.toml', 'uv.lock', 'Makefile', 'sgconfig.yml', 'rules/**', 'rule-tests/**', '.github/workflows/check.yml']
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
 
 permissions:
   contents: read
   statuses: write
 
 concurrency:
-  group: check-${{ github.event.pull_request.number }}
+  group: check-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -29,6 +35,9 @@ jobs:
         with:
           python-version: '3.13'
           cache-dependency-glob: uv.lock
+          prune-cache: false
+          cache-python: true
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
       - run: uv sync --locked
       - uses: actions/cache/restore@v5
         with:
@@ -42,7 +51,7 @@ jobs:
           path: .hypothesis
           key: hypothesis-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Post the coverage
-        if: ${{ !cancelled() && hashFiles('.coverage') != '' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('.coverage') != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.event.pull_request.head.sha }}
