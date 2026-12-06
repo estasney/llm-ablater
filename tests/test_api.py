@@ -49,7 +49,7 @@ def test_run_loads_prepares_and_searches(
         return FakeLoaded(text)
 
     monkeypatch.setattr(api, "load_model", fake_load)
-    monkeypatch.setattr(api, "adapt", fake_adapt)
+    monkeypatch.setattr(api, "attach_adapters", fake_adapt)
     config = RunConfig(
         model=ModelConfig(id="owner/model"),
         study=StudyConfig(n_trials=2, n_startup_trials=1, checkpoint_dir=tmp_path),
@@ -61,10 +61,10 @@ def test_run_loads_prepares_and_searches(
         scorers=[KLDivergenceConfig(prompts=TextPromptSet(source=good))],
     )
 
-    result = api.run(config)
+    result = api.run_ablation(config)
 
     assert [trial.number for trial in result.trials] == [0, 1], f"Got trials {result.trials}."
     assert all("KL divergence" in trial.scores for trial in result.trials), f"Got {result.trials}."
     assert ranks == [1], f"Expected one adapt call at rank 1, got {ranks}."
-    weights = [adapter.weight for layer in sites for group in layer.values() for adapter in group[0].adapters()]
+    weights = [adapter.weight for layer in sites for group in layer.values() for adapter in group[0].read_adapters()]
     assert all(bool((weight == 0).all()) for weight in weights), "Expected the adapters reset after the study."

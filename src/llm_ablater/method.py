@@ -15,11 +15,11 @@ class EditSite(Protocol):
     @property
     def device(self) -> torch.device: ...
 
-    def base_weight(self) -> Tensor:
+    def read_base_weight(self) -> Tensor:
         """The full-precision weight, shape (out, in)."""
         ...
 
-    def write(self, lora_a: Tensor, lora_b: Tensor) -> None:
+    def write_factors(self, lora_a: Tensor, lora_b: Tensor) -> None:
         """Set the edit to `lora_b @ lora_a`."""
         ...
 
@@ -49,8 +49,8 @@ class Method[P: BaseModel](Protocol):
     @property
     def parameters_type(self) -> type[P]: ...
 
-    def suggest(self, trial: BaseTrial, model: EditableModel) -> P: ...
+    def suggest_parameters(self, trial: BaseTrial, model: EditableModel) -> P: ...
 
-    def apply(self, model: EditableModel, parameters: P) -> None:
+    def apply_parameters(self, model: EditableModel, parameters: P) -> None:
         """Write the edit for `parameters`. Every edit is zero when this is called."""
         ...

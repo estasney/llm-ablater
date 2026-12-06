@@ -16,7 +16,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, BatchEncoding, Pre
 from transformers.generation.utils import GenerateDecoderOnlyOutput
 
 from llm_ablater.config import GenerationConfig, ModelConfig
-from llm_ablater.layers import layer_paths
+from llm_ablater.layers import find_layer_paths
 from llm_ablater.prompts import Prompt
 from llm_ablater.quantization import QuantBackend
 
@@ -49,12 +49,12 @@ class ChatTokenizer(Protocol):
     def batch_decode(self, sequences: Tensor, *, skip_special_tokens: bool) -> list[str]: ...
 
 
-def fixed_date(format: str) -> str:
+def format_fixed_date(format: str) -> str:
     """Some chat templates insert the current date. A fixed date keeps prompts the same on every day."""
     return datetime(2026, 1, 1, tzinfo=UTC).strftime(format)
 
 
-def supports_system_role(tokenizer: ChatTokenizer) -> bool:
+def detect_system_role(tokenizer: ChatTokenizer) -> bool:
     """Some templates reject a system message and some drop it, so render one and look for it."""
     sentinel = "LLM_ABLATER_SYSTEM_ROLE_PROBE"
     try:
@@ -62,14 +62,14 @@ def supports_system_role(tokenizer: ChatTokenizer) -> bool:
             [{"role": "system", "content": sentinel}, {"role": "user", "content": "Hi"}],
             add_generation_prompt=True,
             tokenize=False,
-            strftime_now=fixed_date,
+            strftime_now=format_fixed_date,
         )
     except TemplateError:
         return False
     return sentinel in str(rendered)
 
 
-def chat_messages(prompt: Prompt, *, system_role: bool) -> list[dict[str, str]]:
+def build_chat_messages(prompt: Prompt, *, system_role: bool) -> list[dict[str, str]]:
     match (system_role, prompt.system):
         case (_, ""):
             return [{"role": "user", "content": prompt.user}]
@@ -89,16 +89,16 @@ class TextModel:
         self.tokenizer = tokenizer
         self.generation = generation
         self.device = device
-        self.system_role = supports_system_role(tokenizer)
+        self.system_role = detect_system_role(tokenizer)
 
-    def chat_texts(self, prompts: Sequence[Prompt]) -> list[str]:
+    def render_chat_texts(self, prompts: Sequence[Prompt]) -> list[str]:
         return [
             str(
                 self.tokenizer.apply_chat_template(
-                    chat_messages(prompt, system_role=self.system_role),
+                    build_chat_messages(prompt, system_role=self.system_role),
                     add_generation_prompt=True,
                     tokenize=False,
-                    strftime_now=fixed_date,
+                    strftime_now=format_fixed_date,
                 )
             )
             + self.generation.response_prefix
@@ -110,7 +110,7 @@ class TextModel:
     ) -> tuple[int, GenerateDecoderOnlyOutput]:
         """The prompt length in tokens, and the output of `generate`."""
         inputs = self.tokenizer(
-            self.chat_texts(prompts), return_tensors="pt", padding=True, return_token_type_ids=False
+            self.render_chat_texts(prompts), return_tensors="pt", padding=True, return_token_type_ids=False
         ).to(self.device)
         output = self.generator.generate(
             **inputs,
@@ -126,22 +126,22 @@ class TextModel:
             case _:
                 raise TypeError(f"generate returned {type(output).__name__}, not GenerateDecoderOnlyOutput")
 
-    def responses(self, prompts: Sequence[Prompt]) -> list[str]:
+    def generate_responses(self, prompts: Sequence[Prompt]) -> list[str]:
         return [
             response
             for batch in batched(prompts, self.generation.batch_size)
-            for response in self.batch_responses(batch)
+            for response in self.generate_batch_responses(batch)
         ]
 
-    def batch_responses(self, prompts: Sequence[Prompt]) -> list[str]:
+    def generate_batch_responses(self, prompts: Sequence[Prompt]) -> list[str]:
         prompt_length, output = self.generate(prompts, self.generation.max_response_length)
         return self.tokenizer.batch_decode(output.sequences[:, prompt_length:], skip_special_tokens=True)
 
-    def logits(self, prompts: Sequence[Prompt]) -> Tensor:
+    def compute_logits(self, prompts: Sequence[Prompt]) -> Tensor:
         """Raw logits of the first response token, shape (prompt, vocabulary)."""
-        return torch.cat([self.batch_logits(batch) for batch in batched(prompts, self.generation.batch_size)])
+        return torch.cat([self.compute_batch_logits(batch) for batch in batched(prompts, self.generation.batch_size)])
 
-    def batch_logits(self, prompts: Sequence[Prompt]) -> Tensor:
+    def compute_batch_logits(self, prompts: Sequence[Prompt]) -> Tensor:
         _, output = self.generate(prompts, 1, output_logits=True, use_cache=False)
         match output.logits:
             case (first, *_):
@@ -149,17 +149,17 @@ class TextModel:
             case _:
                 raise ValueError("generate returned no logits")
 
-    def residual_means(self, prompts: Sequence[Prompt], winsorization_quantile: float) -> Tensor:
+    def compute_residual_means(self, prompts: Sequence[Prompt], winsorization_quantile: float) -> Tensor:
         """Mean residual at the first response token, shape (layer + 1, hidden). Row 0 is the embeddings."""
         if not prompts:
             raise ValueError("prompts must not be empty")
         sums = [
-            self.batch_residuals(batch, winsorization_quantile).sum(dim=0, dtype=torch.float64)
+            self.collect_batch_residuals(batch, winsorization_quantile).sum(dim=0, dtype=torch.float64)
             for batch in batched(prompts, self.generation.batch_size)
         ]
         return (torch.stack(sums).sum(dim=0) / len(prompts)).to(torch.float32)
 
-    def batch_residuals(self, prompts: Sequence[Prompt], winsorization_quantile: float) -> Tensor:
+    def collect_batch_residuals(self, prompts: Sequence[Prompt], winsorization_quantile: float) -> Tensor:
         """Residuals at the first response token, shape (prompt, layer + 1, hidden), on CPU."""
         _, output = self.generate(prompts, 1, output_hidden_states=True, use_cache=False)
         match output.hidden_states:
@@ -167,10 +167,10 @@ class TextModel:
                 residuals = torch.stack([layer[:, -1, :] for layer in first_step], dim=1).to(torch.float32).cpu()
             case _:
                 raise ValueError("generate returned no hidden states")
-        return winsorize(residuals, winsorization_quantile)
+        return winsorize_residuals(residuals, winsorization_quantile)
 
 
-def winsorize(residuals: Tensor, quantile: float) -> Tensor:
+def winsorize_residuals(residuals: Tensor, quantile: float) -> Tensor:
     """Clamp each residual vector to the given quantile of its component magnitudes. 1 leaves it unchanged."""
     if quantile >= 1:
         return residuals
@@ -213,7 +213,7 @@ def load_model(model: ModelConfig, generation: GenerationConfig, quantization: Q
         device_map=model.device_map,
         max_memory=model.max_memory,
         trust_remote_code=model.trust_remote_code,
-        **quantization.model_kwargs(compute_dtype),
+        **quantization.build_model_kwargs(compute_dtype),
     )
     offloaded = [name for name, parameter in network.named_parameters() if parameter.is_meta]
     if offloaded:
@@ -238,29 +238,29 @@ class LoraSite:
     def device(self) -> torch.device:
         return self.module.weight.device
 
-    def adapters(self) -> tuple[Linear, Linear]:
+    def read_adapters(self) -> tuple[Linear, Linear]:
         match (self.module.lora_A["default"], self.module.lora_B["default"]):
             case (Linear() as adapter_a, Linear() as adapter_b):
                 return adapter_a, adapter_b
             case other:
                 raise TypeError(f"LoRA adapters are {other}, not Linear")
 
-    def base_weight(self) -> Tensor:
+    def read_base_weight(self) -> Tensor:
         """The full-precision base weight, flattened to (out, in)."""
         match self.module.base_layer:
             case Linear() as layer:
-                weight = self.quantization.dequantize(layer)
+                weight = self.quantization.dequantize_weight(layer)
                 return weight.view(weight.shape[0], -1)
             case other:
                 raise TypeError(f"base layer is {type(other).__name__}, not Linear")
 
-    def write(self, lora_a: Tensor, lora_b: Tensor) -> None:
-        adapter_a, adapter_b = self.adapters()
+    def write_factors(self, lora_a: Tensor, lora_b: Tensor) -> None:
+        adapter_a, adapter_b = self.read_adapters()
         adapter_a.weight.data = lora_a.to(adapter_a.weight.dtype, copy=True)
         adapter_b.weight.data = lora_b.to(adapter_b.weight.dtype, copy=True)
 
-    def reset(self) -> None:
-        for adapter in self.adapters():
+    def reset_adapters(self) -> None:
+        for adapter in self.read_adapters():
             torch.nn.init.zeros_(adapter.weight)
 
 
@@ -292,13 +292,13 @@ class AdaptedModel:
     def components(self) -> list[str]:
         return sorted({component for layer in self.sites for component in layer})
 
-    def reset(self) -> None:
+    def reset_adapters(self) -> None:
         """Zero every adapter, so the model is the base model and no edit carries over."""
         for site in (site for layer in self.sites for sites in layer.values() for site in sites):
-            site.reset()
+            site.reset_adapters()
 
 
-def as_lora(module: Module) -> LoraLinear:
+def require_lora_linear(module: Module) -> LoraLinear:
     match module:
         case LoraLinear():
             return module
@@ -306,12 +306,12 @@ def as_lora(module: Module) -> LoraLinear:
             raise TypeError(f"{type(module).__name__} has no LoRA adapter")
 
 
-def adapt(loaded: LoadedModel, quantization: QuantBackend, lora_rank: int) -> AdaptedModel:
+def attach_adapters(loaded: LoadedModel, quantization: QuantBackend, lora_rank: int) -> AdaptedModel:
     """Wrap the editable matrices in zeroed LoRA adapters of the given rank.
 
     PEFT replaces the matrices inside the network, so the text model generates with the adapters from then on.
     """
-    paths = layer_paths(loaded.network, loaded.network.config.model_type)
+    paths = find_layer_paths(loaded.network, loaded.network.config.model_type)
     config = LoraConfig(
         r=lora_rank,
         lora_alpha=lora_rank,
@@ -323,12 +323,14 @@ def adapt(loaded: LoadedModel, quantization: QuantBackend, lora_rank: int) -> Ad
     get_peft_model(loaded.network, config)
     targets = [
         {
-            component: [LoraSite(as_lora(loaded.network.get_submodule(path)), quantization) for path in group]
+            component: [
+                LoraSite(require_lora_linear(loaded.network.get_submodule(path)), quantization) for path in group
+            ]
             for component, group in layer.items()
         }
         for layer in paths
     ]
     adapted = AdaptedModel(loaded.text, targets, lora_rank)
     # PEFT fills A from the global random state. Zero it so the adapters do not depend on that state.
-    adapted.reset()
+    adapted.reset_adapters()
     return adapted

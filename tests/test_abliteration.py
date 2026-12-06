@@ -15,9 +15,9 @@ from llm_ablater.methods.abliteration import (
     AbliterationParameters,
     RowNormalization,
     WeightDistribution,
-    edit_factors,
+    compute_edit_factors,
+    compute_refusal_directions,
     prepare_abliteration,
-    refusal_directions,
 )
 from llm_ablater.prompts import JsonlPromptSet, Prompt, TextPromptSet
 
@@ -31,10 +31,10 @@ class FakeSite:
     def device(self) -> torch.device:
         return self.weight.device
 
-    def base_weight(self) -> Tensor:
+    def read_base_weight(self) -> Tensor:
         return self.weight
 
-    def write(self, lora_a: Tensor, lora_b: Tensor) -> None:
+    def write_factors(self, lora_a: Tensor, lora_b: Tensor) -> None:
         self.writes.append((lora_a, lora_b))
 
 
@@ -62,7 +62,7 @@ class FakeResiduals:
 
     calls: list[int] = field(default_factory=list)
 
-    def residual_means(self, prompts: Sequence[Prompt], winsorization_quantile: float) -> Tensor:
+    def compute_residual_means(self, prompts: Sequence[Prompt], winsorization_quantile: float) -> Tensor:
         self.calls.append(len(prompts))
         mean = torch.tensor([1.0, 1.0, 0.0]) if len(prompts) == 4 else torch.tensor([1.0, 0.0, 0.0])
         return mean.expand(4, 3).clone()
@@ -88,8 +88,8 @@ def test_directions_are_unit_vectors_orthogonal_to_the_good_mean() -> None:
     torch.manual_seed(0)
     good, bad = torch.randn(3, 8), torch.randn(3, 8)
 
-    plain = refusal_directions(good, bad, orthogonalize=False)
-    projected = refusal_directions(good, bad, orthogonalize=True)
+    plain = compute_refusal_directions(good, bad, orthogonalize=False)
+    projected = compute_refusal_directions(good, bad, orthogonalize=True)
     along_good = (projected * functional.normalize(good, dim=1)).sum(dim=1)
 
     assert torch.allclose(plain.pow(2).sum(dim=1).sqrt(), torch.ones(3)), "Expected unit directions."
@@ -106,7 +106,7 @@ def test_weight_falls_linearly_from_the_peak_to_zero_outside(layer: int, expecte
     """
     distribution = WeightDistribution(max_weight=1.0, max_weight_position=5, min_weight=0.2, min_weight_distance=4)
 
-    assert distribution.weight_at(layer) == pytest.approx(expected), f"Layer {layer} weight is wrong."
+    assert distribution.compute_layer_weight(layer) == pytest.approx(expected), f"Layer {layer} weight is wrong."
 
 
 def test_plain_edit_removes_the_direction_from_the_outputs() -> None:
@@ -119,7 +119,7 @@ def test_plain_edit_removes_the_direction_from_the_outputs() -> None:
     original = torch.randn(6, 4)
     v = functional.normalize(torch.randn(6), dim=0)
 
-    lora_a, lora_b = edit_factors(original, v, 1.0, RowNormalization.none, 1, 0)
+    lora_a, lora_b = compute_edit_factors(original, v, 1.0, RowNormalization.none, 1, 0)
 
     assert torch.allclose(v @ (original + lora_b @ lora_a), torch.zeros(4), atol=1e-6), "Expected no part along v."
 
@@ -135,7 +135,7 @@ def test_pre_normalization_scales_the_edit_by_the_row_norms() -> None:
     v = functional.normalize(torch.randn(6), dim=0)
     normalized = functional.normalize(original, dim=1)
 
-    lora_a, lora_b = edit_factors(original, v, 0.5, RowNormalization.pre, 1, 0)
+    lora_a, lora_b = compute_edit_factors(original, v, 0.5, RowNormalization.pre, 1, 0)
 
     expected = original.pow(2).sum(dim=1, keepdim=True).sqrt() * (-0.5 * torch.outer(v, v @ normalized))
     assert torch.allclose(lora_b @ lora_a, expected, atol=1e-5), "Expected the row-scaled edit."
@@ -151,8 +151,8 @@ def test_full_normalization_keeps_row_norms_at_full_rank() -> None:
     original = torch.randn(6, 4)
     v = functional.normalize(torch.randn(6), dim=0)
 
-    lora_a, lora_b = edit_factors(original, v, 1.0, RowNormalization.full, 4, 7)
-    again_a, _ = edit_factors(original, v, 1.0, RowNormalization.full, 4, 7)
+    lora_a, lora_b = compute_edit_factors(original, v, 1.0, RowNormalization.full, 4, 7)
+    again_a, _ = compute_edit_factors(original, v, 1.0, RowNormalization.full, 4, 7)
     edited = original + lora_b @ lora_a
 
     assert torch.allclose(edited.pow(2).sum(dim=1).sqrt(), original.pow(2).sum(dim=1).sqrt(), atol=1e-4), (
@@ -216,7 +216,7 @@ def test_apply_writes_only_layers_with_weight_and_uses_the_global_direction(prom
         },
     )
 
-    Abliteration(config(prompt_files), directions, seed=0).apply(model, parameters)
+    Abliteration(config(prompt_files), directions, seed=0).apply_parameters(model, parameters)
 
     written = [
         (index, component)
@@ -247,7 +247,9 @@ def test_suggest_clamps_the_mlp_weight_and_maps_per_layer_scope(prompt_files: tu
         }
     model = FakeEditable([{"attn.o_proj": [], "mlp.down_proj": []} for _ in range(11)])
 
-    parameters = Abliteration(config(prompt_files), torch.zeros(12, 2), seed=0).suggest(FixedTrial(values), model)
+    parameters = Abliteration(config(prompt_files), torch.zeros(12, 2), seed=0).suggest_parameters(
+        FixedTrial(values), model
+    )
 
     assert parameters.direction_index is None, "Expected per-layer directions."
     assert parameters.weight_distributions["mlp.down_proj"].max_weight == 0.0, "Expected the MLP peak clamped to 0."

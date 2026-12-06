@@ -62,7 +62,7 @@ def test_jsonl_row_without_the_column_fails(tmp_path: Path) -> None:
     path.write_text('{"prompt": "w1"}\n', encoding="utf-8")
 
     with pytest.raises(ValueError, match="'text'"):
-        JsonlPromptSet(source=path).read()
+        JsonlPromptSet(source=path).read_texts()
 
 
 @pytest.mark.parametrize("source", ["rows.csv", "rows", "owner/name"])
@@ -103,7 +103,7 @@ def test_hub_prompt_set_reads_the_column_of_the_split(monkeypatch: pytest.Monkey
     monkeypatch.setattr(datasets, "load_dataset", load_dataset)
     prompt_set = HubPromptSet(source="hf:owner/data", split="train[:2]", column="prompt", commit="abc")
 
-    texts = prompt_set.read()
+    texts = prompt_set.read_texts()
 
     assert texts == ["a", "b"], f"Got {texts}."
     assert calls == [("owner/data", None, "abc", "train[:2]")], f"Got {calls}."

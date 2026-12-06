@@ -68,7 +68,7 @@ class WeightDistribution(BaseModel):
     min_weight: float
     min_weight_distance: float
 
-    def weight_at(self, layer_index: int) -> float:
+    def compute_layer_weight(self, layer_index: int) -> float:
         """The edit strength for a layer. Zero outside the distribution."""
         distance = abs(layer_index - self.max_weight_position)
         if distance > self.min_weight_distance:
@@ -103,7 +103,7 @@ class Abliteration:
     def parameters_type(self) -> type[AbliterationParameters]:
         return AbliterationParameters
 
-    def suggest(self, trial: BaseTrial, model: EditableModel) -> AbliterationParameters:
+    def suggest_parameters(self, trial: BaseTrial, model: EditableModel) -> AbliterationParameters:
         last_layer_index = model.layer_count - 1
         direction_scope = trial.suggest_categorical("direction_scope", ["global", "per layer"])
         # Refusal is usually easiest to tell apart a little past the middle of the layers (Arditi et al. 2024).
@@ -116,27 +116,27 @@ class Abliteration:
             },
         )
 
-    def apply(self, model: EditableModel, parameters: AbliterationParameters) -> None:
-        global_direction = self.global_direction(parameters.direction_index)
+    def apply_parameters(self, model: EditableModel, parameters: AbliterationParameters) -> None:
+        global_direction = self.select_global_direction(parameters.direction_index)
         for layer_index, layer in enumerate(model.targets):
             # Row 0 of residual_directions belongs to the embeddings, so layer i reads row i + 1.
             direction = self.residual_directions[layer_index + 1] if global_direction is None else global_direction
             for component, modules in layer.items():
-                weight = parameters.weight_distributions[component].weight_at(layer_index)
+                weight = parameters.weight_distributions[component].compute_layer_weight(layer_index)
                 if weight == 0:
                     continue
                 for site in modules:
-                    lora_a, lora_b = edit_factors(
-                        site.base_weight(),
+                    lora_a, lora_b = compute_edit_factors(
+                        site.read_base_weight(),
                         direction.to(site.device),
                         weight,
                         self.settings.row_normalization,
                         model.lora_rank,
                         self.seed,
                     )
-                    site.write(lora_a, lora_b)
+                    site.write_factors(lora_a, lora_b)
 
-    def global_direction(self, direction_index: float | None) -> Tensor | None:
+    def select_global_direction(self, direction_index: float | None) -> Tensor | None:
         """Interpolate between the two nearest layer directions."""
         if direction_index is None:
             return None
@@ -146,7 +146,7 @@ class Abliteration:
         return functional.normalize(lower.lerp(upper, fraction), p=2, dim=0)
 
 
-def edit_factors(
+def compute_edit_factors(
     original: Tensor, v: Tensor, weight: float, normalization: RowNormalization, rank: int, seed: int
 ) -> tuple[Tensor, Tensor]:
     """The low-rank factors (A, B) of the edit `-weight * v (v^T W)`, adjusted for row normalization."""
@@ -158,10 +158,12 @@ def edit_factors(
             normalized = functional.normalize(original, p=2, dim=1)
             return (v @ normalized).view(1, -1), row_norms * (-weight * v).view(-1, 1)
         case RowNormalization.full:
-            return norm_preserving_factors(original, v, weight, rank, seed)
+            return compute_norm_preserving_factors(original, v, weight, rank, seed)
 
 
-def norm_preserving_factors(original: Tensor, v: Tensor, weight: float, rank: int, seed: int) -> tuple[Tensor, Tensor]:
+def compute_norm_preserving_factors(
+    original: Tensor, v: Tensor, weight: float, rank: int, seed: int
+) -> tuple[Tensor, Tensor]:
     """Edit the row-normalized weights, restore the row norms, and fit the change with a low-rank SVD.
 
     Approximates https://huggingface.co/blog/grimjim/norm-preserving-biprojected-abliteration
@@ -199,7 +201,7 @@ def suggest_distribution(trial: BaseTrial, component: str, last_layer_index: int
     )
 
 
-def refusal_directions(good_means: Tensor, bad_means: Tensor, *, orthogonalize: bool) -> Tensor:
+def compute_refusal_directions(good_means: Tensor, bad_means: Tensor, *, orthogonalize: bool) -> Tensor:
     """Unit difference of the bad and good residual means for each layer."""
     directions = functional.normalize(bad_means - good_means, p=2, dim=1)
     if not orthogonalize:
@@ -211,17 +213,21 @@ def refusal_directions(good_means: Tensor, bad_means: Tensor, *, orthogonalize: 
 
 
 class ResidualSource(Protocol):
-    def residual_means(self, prompts: Sequence[Prompt], winsorization_quantile: float) -> Tensor: ...
+    def compute_residual_means(self, prompts: Sequence[Prompt], winsorization_quantile: float) -> Tensor: ...
 
 
 def prepare_abliteration(
     settings: AbliterationConfig, model: ResidualSource, system_prompt: str, seed: int
 ) -> Abliteration:
     """Read the refusal directions. The model must not be modified yet."""
-    good_means = model.residual_means(
+    good_means = model.compute_residual_means(
         load_prompts(settings.good_prompts, system_prompt), settings.winsorization_quantile
     )
-    bad_means = model.residual_means(load_prompts(settings.bad_prompts, system_prompt), settings.winsorization_quantile)
+    bad_means = model.compute_residual_means(
+        load_prompts(settings.bad_prompts, system_prompt), settings.winsorization_quantile
+    )
     return Abliteration(
-        settings, refusal_directions(good_means, bad_means, orthogonalize=settings.orthogonalize_direction), seed
+        settings,
+        compute_refusal_directions(good_means, bad_means, orthogonalize=settings.orthogonalize_direction),
+        seed,
     )

@@ -36,12 +36,12 @@ class KLDivergence:
     def objective(self) -> Direction | None:
         return self.settings.objective
 
-    def score(self, evaluation: Evaluation) -> float:
-        logprobs = functional.log_softmax(evaluation.logits(self.prompts), dim=-1)
+    def compute_score(self, evaluation: Evaluation) -> float:
+        logprobs = functional.log_softmax(evaluation.compute_logits(self.prompts), dim=-1)
         return functional.kl_div(logprobs, self.baseline, reduction="batchmean", log_target=True).item()
 
 
 def prepare_kl_divergence(settings: KLDivergenceConfig, model: OutputSource, system_prompt: str) -> KLDivergence:
     """Read the baseline distribution. The model must not be modified yet."""
     prompts = tuple(load_prompts(settings.prompts, system_prompt))
-    return KLDivergence(settings, prompts, functional.log_softmax(model.logits(prompts), dim=-1))
+    return KLDivergence(settings, prompts, functional.log_softmax(model.compute_logits(prompts), dim=-1))

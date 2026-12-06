@@ -10,9 +10,9 @@ from llm_ablater.prompts import Prompt
 
 
 class OutputSource(Protocol):
-    def responses(self, prompts: Sequence[Prompt]) -> list[str]: ...
+    def generate_responses(self, prompts: Sequence[Prompt]) -> list[str]: ...
 
-    def logits(self, prompts: Sequence[Prompt]) -> Tensor: ...
+    def compute_logits(self, prompts: Sequence[Prompt]) -> Tensor: ...
 
 
 class Evaluation:
@@ -21,14 +21,14 @@ class Evaluation:
         self.cached_responses: dict[tuple[Prompt, ...], list[str]] = {}
         self.cached_logits: dict[tuple[Prompt, ...], Tensor] = {}
 
-    def responses(self, prompts: tuple[Prompt, ...]) -> list[str]:
+    def generate_responses(self, prompts: tuple[Prompt, ...]) -> list[str]:
         if prompts not in self.cached_responses:
-            self.cached_responses[prompts] = self.model.responses(prompts)
+            self.cached_responses[prompts] = self.model.generate_responses(prompts)
         return self.cached_responses[prompts]
 
-    def logits(self, prompts: tuple[Prompt, ...]) -> Tensor:
+    def compute_logits(self, prompts: tuple[Prompt, ...]) -> Tensor:
         if prompts not in self.cached_logits:
-            self.cached_logits[prompts] = self.model.logits(prompts)
+            self.cached_logits[prompts] = self.model.compute_logits(prompts)
         return self.cached_logits[prompts]
 
 
@@ -41,4 +41,4 @@ class Scorer(Protocol):
         """The direction to optimize, or None for a score that is only reported."""
         ...
 
-    def score(self, evaluation: Evaluation) -> float: ...
+    def compute_score(self, evaluation: Evaluation) -> float: ...

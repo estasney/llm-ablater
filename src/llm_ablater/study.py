@@ -24,7 +24,7 @@ class StudyModel(EditableModel, Protocol):
     @property
     def outputs(self) -> OutputSource: ...
 
-    def reset(self) -> None:
+    def reset_adapters(self) -> None:
         """Zero every edit."""
         ...
 
@@ -69,7 +69,7 @@ def open_storage(path: Path, existing: ExistingStudy, config: RunConfig) -> Jour
             return JournalStorage(JournalFileBackend(str(path), lock_obj=lock))
 
 
-def optuna_direction(direction: Direction) -> StudyDirection:
+def map_optuna_direction(direction: Direction) -> StudyDirection:
     match direction:
         case Direction.minimize:
             return StudyDirection.MINIMIZE
@@ -77,9 +77,9 @@ def optuna_direction(direction: Direction) -> StudyDirection:
             return StudyDirection.MAXIMIZE
 
 
-def score_all(scorers: list[Scorer], model: StudyModel) -> dict[str, float]:
+def compute_scores(scorers: list[Scorer], model: StudyModel) -> dict[str, float]:
     evaluation = Evaluation(model.outputs)
-    return {scorer.name: scorer.score(evaluation) for scorer in scorers}
+    return {scorer.name: scorer.compute_score(evaluation) for scorer in scorers}
 
 
 def run_study[P: BaseModel](
@@ -91,15 +91,15 @@ def run_study[P: BaseModel](
 ) -> StudyResult[P]:
     logger = logging.getLogger(__name__)
     objectives = [scorer for scorer in scorers if scorer.objective is not None]
-    model.reset()
-    baseline = score_all(scorers, model)
+    model.reset_adapters()
+    baseline = compute_scores(scorers, model)
     logger.info("Baseline scores: %s", baseline)
 
-    def objective(trial: Trial) -> tuple[float, ...]:
-        model.reset()
-        parameters = method.suggest(trial, model)
-        method.apply(model, parameters)
-        scores = score_all(scorers, model)
+    def score_trial(trial: Trial) -> tuple[float, ...]:
+        model.reset_adapters()
+        parameters = method.suggest_parameters(trial, model)
+        method.apply_parameters(model, parameters)
+        scores = compute_scores(scorers, model)
         trial.set_user_attr("parameters", parameters.model_dump(mode="json"))
         trial.set_user_attr("scores", scores)
         logger.info("Trial %d of %d: %s", trial.number + 1, config.study.n_trials, scores)
@@ -110,7 +110,7 @@ def run_study[P: BaseModel](
         storage=open_storage(config.checkpoint_path, existing, config),
         study_name="llm-ablater",
         load_if_exists=True,
-        directions=[optuna_direction(scorer.objective) for scorer in objectives if scorer.objective is not None],
+        directions=[map_optuna_direction(scorer.objective) for scorer in objectives if scorer.objective is not None],
         sampler=TPESampler(
             n_startup_trials=config.study.n_startup_trials,
             n_ei_candidates=128,
@@ -120,18 +120,18 @@ def run_study[P: BaseModel](
     )
     study.set_user_attr("config", config.model_dump_json())
     completed = len(study.get_trials(states=(TrialState.COMPLETE,)))
-    study.optimize(objective, n_trials=max(config.study.n_trials - completed, 0))
+    study.optimize(score_trial, n_trials=max(config.study.n_trials - completed, 0))
 
-    def record(trial: FrozenTrial) -> TrialRecord[P]:
+    def build_record(trial: FrozenTrial) -> TrialRecord[P]:
         return TrialRecord[P](
             number=trial.number,
             parameters=method.parameters_type.model_validate(trial.user_attrs["parameters"]),
             scores=trial.user_attrs["scores"],
         )
 
-    model.reset()
+    model.reset_adapters()
     return StudyResult[P](
         baseline=baseline,
-        trials=[record(trial) for trial in study.get_trials(states=(TrialState.COMPLETE,))],
-        best=[record(trial) for trial in study.best_trials],
+        trials=[build_record(trial) for trial in study.get_trials(states=(TrialState.COMPLETE,))],
+        best=[build_record(trial) for trial in study.best_trials],
     )

@@ -16,11 +16,11 @@ class FakeOutputs:
     shift: float = 0.0
     calls: list[str] = field(default_factory=list)
 
-    def responses(self, prompts: Sequence[Prompt]) -> list[str]:
+    def generate_responses(self, prompts: Sequence[Prompt]) -> list[str]:
         self.calls.append("responses")
         return [prompt.user for prompt in prompts]
 
-    def logits(self, prompts: Sequence[Prompt]) -> Tensor:
+    def compute_logits(self, prompts: Sequence[Prompt]) -> Tensor:
         self.calls.append("logits")
         return torch.tensor([[1.0, 2.0, 3.0]] * len(prompts)) + torch.tensor([self.shift, 0.0, 0.0])
 
@@ -35,10 +35,10 @@ def test_evaluation_reads_each_output_once() -> None:
     evaluation = Evaluation(outputs)
     prompts = (Prompt("", "a"),)
 
-    first = evaluation.responses(prompts)
-    evaluation.responses(prompts)
-    evaluation.logits(prompts)
-    evaluation.logits(prompts)
+    first = evaluation.generate_responses(prompts)
+    evaluation.generate_responses(prompts)
+    evaluation.compute_logits(prompts)
+    evaluation.compute_logits(prompts)
 
     assert first == ["a"]
     assert outputs.calls == ["responses", "logits"], f"Expected one read per kind, got {outputs.calls}."
@@ -53,9 +53,9 @@ def test_kl_divergence_is_zero_for_the_baseline_and_grows_with_change(prompt_fil
     outputs = FakeOutputs()
     scorer = prepare_kl_divergence(KLDivergenceConfig(prompts=TextPromptSet(source=prompt_files[0])), outputs, "s")
 
-    unchanged = scorer.score(Evaluation(outputs))
+    unchanged = scorer.compute_score(Evaluation(outputs))
     outputs.shift = 2.0
-    changed = scorer.score(Evaluation(outputs))
+    changed = scorer.compute_score(Evaluation(outputs))
 
     assert unchanged == pytest.approx(0.0, abs=1e-7), f"Expected 0 for the baseline, got {unchanged}."
     assert changed > 0.1, f"Expected a positive divergence, got {changed}."

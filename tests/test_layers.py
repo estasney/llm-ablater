@@ -1,7 +1,7 @@
 import pytest
 from torch.nn import Module, ModuleList
 
-from llm_ablater.layers import layer_paths
+from llm_ablater.layers import find_layer_paths
 
 
 def decoder(layers: Module) -> Module:
@@ -17,7 +17,7 @@ def test_llama_layout_gives_attention_and_mlp_paths() -> None:
     Act: read the layer paths for a Llama.
     Assert: each layer has the attention output and MLP down projection paths.
     """
-    paths = layer_paths(decoder(ModuleList([Module(), Module()])), "llama")
+    paths = find_layer_paths(decoder(ModuleList([Module(), Module()])), "llama")
 
     assert paths[1] == {
         "attn.o_proj": ["model.layers.1.self_attn.o_proj"],
@@ -33,6 +33,6 @@ def test_unknown_model_type_and_wrong_layer_list_fail() -> None:
     Assert: the unknown type fails by name, and the plain module fails as not a ModuleList.
     """
     with pytest.raises(ValueError, match="'unknown'"):
-        layer_paths(decoder(ModuleList()), "unknown")
+        find_layer_paths(decoder(ModuleList()), "unknown")
     with pytest.raises(TypeError, match="ModuleList"):
-        layer_paths(decoder(Module()), "llama")
+        find_layer_paths(decoder(Module()), "llama")

@@ -9,9 +9,9 @@ from torch.nn import Linear
 
 
 class QuantBackend(Protocol):
-    def model_kwargs(self, dtype: torch.dtype) -> dict[str, object]: ...
+    def build_model_kwargs(self, dtype: torch.dtype) -> dict[str, object]: ...
 
-    def dequantize(self, layer: Linear) -> Tensor: ...
+    def dequantize_weight(self, layer: Linear) -> Tensor: ...
 
 
 class NoQuantization(BaseModel):
@@ -19,10 +19,10 @@ class NoQuantization(BaseModel):
 
     kind: Literal["none"] = "none"
 
-    def model_kwargs(self, dtype: torch.dtype) -> dict[str, object]:
+    def build_model_kwargs(self, dtype: torch.dtype) -> dict[str, object]:
         return {}
 
-    def dequantize(self, layer: Linear) -> Tensor:
+    def dequantize_weight(self, layer: Linear) -> Tensor:
         return layer.weight.to(torch.float32)
 
 

@@ -26,7 +26,7 @@ class HubPromptSet(BaseModel):
     subset: str | None = Field(default=None, description="Dataset configuration name.")
     commit: str | None = Field(default=None, description="Dataset commit to read.")
 
-    def read(self) -> list[str]:
+    def read_texts(self) -> list[str]:
         dataset = datasets.load_dataset(
             self.source.removeprefix("hf:"),
             name=self.subset,
@@ -44,7 +44,7 @@ class TextPromptSet(BaseModel):
 
     source: Annotated[Path, Field(json_schema_extra={"pattern": r"\.txt$"})]
 
-    def read(self) -> list[str]:
+    def read_texts(self) -> list[str]:
         lines = (line.strip() for line in self.source.read_text(encoding="utf-8").splitlines())
         return [line for line in lines if line]
 
@@ -57,13 +57,13 @@ class JsonlPromptSet(BaseModel):
     source: Annotated[Path, Field(json_schema_extra={"pattern": r"\.jsonl$"})]
     column: str = Field(default="text", description="Key that holds the prompt in each object.")
 
-    def read(self) -> list[str]:
+    def read_texts(self) -> list[str]:
         dataset = datasets.load_dataset("json", data_files=str(self.source), split="train")
         # datasets leaves columns untyped. The adapter checks that each value is a string.
         return TypeAdapter(list[str]).validate_python(list(cast(Iterable[object], dataset[self.column])))
 
 
-def prompt_set_kind(value: object) -> Literal["hub", "text", "jsonl"] | None:
+def classify_prompt_set(value: object) -> Literal["hub", "text", "jsonl"] | None:
     """Pick the prompt set by its source: `hf:` is a hub dataset, otherwise the file suffix names the format."""
     match value:
         case HubPromptSet():
@@ -75,12 +75,12 @@ def prompt_set_kind(value: object) -> Literal["hub", "text", "jsonl"] | None:
         case {"source": str() as source} if source.startswith("hf:"):
             return "hub"
         case {"source": str() | Path() as source}:
-            return suffix_kind(Path(source).suffix)
+            return classify_suffix(Path(source).suffix)
         case _:
             return None
 
 
-def suffix_kind(suffix: str) -> Literal["text", "jsonl"] | None:
+def classify_suffix(suffix: str) -> Literal["text", "jsonl"] | None:
     match suffix:
         case ".txt":
             return "text"
@@ -95,7 +95,7 @@ type PromptSet = Annotated[
     | Annotated[TextPromptSet, Tag("text")]
     | Annotated[JsonlPromptSet, Tag("jsonl")],
     Discriminator(
-        prompt_set_kind,
+        classify_prompt_set,
         custom_error_type="prompt_source",
         custom_error_message="source must start with `hf:`, or be a path that ends in .txt or .jsonl",
     ),
@@ -103,4 +103,4 @@ type PromptSet = Annotated[
 
 
 def load_prompts(prompt_set: PromptSet, system_prompt: str) -> list[Prompt]:
-    return [Prompt(system=system_prompt, user=text) for text in prompt_set.read()]
+    return [Prompt(system=system_prompt, user=text) for text in prompt_set.read_texts()]

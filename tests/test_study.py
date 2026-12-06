@@ -25,10 +25,10 @@ class Shift(BaseModel):
 class ShiftedOutputs:
     amount: float = 0.0
 
-    def responses(self, prompts: Sequence[Prompt]) -> list[str]:
+    def generate_responses(self, prompts: Sequence[Prompt]) -> list[str]:
         return [str(self.amount)] * len(prompts)
 
-    def logits(self, prompts: Sequence[Prompt]) -> Tensor:
+    def compute_logits(self, prompts: Sequence[Prompt]) -> Tensor:
         return torch.full((len(prompts), 1), self.amount)
 
 
@@ -58,7 +58,7 @@ class ShiftModel:
     def targets(self) -> Sequence[Mapping[str, Sequence[EditSite]]]:
         return []
 
-    def reset(self) -> None:
+    def reset_adapters(self) -> None:
         self.state.amount = 0.0
 
 
@@ -74,10 +74,10 @@ class ShiftMethod:
     def parameters_type(self) -> type[Shift]:
         return Shift
 
-    def suggest(self, trial: BaseTrial, model: EditableModel) -> Shift:
+    def suggest_parameters(self, trial: BaseTrial, model: EditableModel) -> Shift:
         return Shift(amount=trial.suggest_float("amount", 0.0, 1.0))
 
-    def apply(self, model: EditableModel, parameters: Shift) -> None:
+    def apply_parameters(self, model: EditableModel, parameters: Shift) -> None:
         self.model.state.amount = parameters.amount
 
 
@@ -92,8 +92,8 @@ class DistanceScorer:
     def objective(self) -> Direction | None:
         return Direction.minimize
 
-    def score(self, evaluation: Evaluation) -> float:
-        return abs(evaluation.logits((Prompt("", "x"),)).item() - 0.3)
+    def compute_score(self, evaluation: Evaluation) -> float:
+        return abs(evaluation.compute_logits((Prompt("", "x"),)).item() - 0.3)
 
 
 class ReportedScorer:
@@ -105,7 +105,7 @@ class ReportedScorer:
     def objective(self) -> Direction | None:
         return None
 
-    def score(self, evaluation: Evaluation) -> float:
+    def compute_score(self, evaluation: Evaluation) -> float:
         return 1.0
 
 

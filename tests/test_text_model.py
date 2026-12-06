@@ -2,7 +2,7 @@ import pytest
 import torch
 
 from llm_ablater.config import GenerationConfig
-from llm_ablater.model import TextModel, chat_messages, fixed_date, supports_system_role, winsorize
+from llm_ablater.model import TextModel, build_chat_messages, detect_system_role, format_fixed_date, winsorize_residuals
 from llm_ablater.prompts import Prompt
 from tests.fakes import FakeGenerator, FakeTokenizer
 
@@ -24,7 +24,7 @@ def test_responses_hold_only_new_tokens_and_follow_the_batch_size() -> None:
     """
     generator = FakeGenerator()
 
-    responses = text_model(generator).responses(prompts())
+    responses = text_model(generator).generate_responses(prompts())
 
     assert responses == ["7 8 9"] * 3, f"Expected only the new tokens, got {responses}."
     assert generator.calls == [2, 1], f"Expected batches of 2 and 1, got {generator.calls}."
@@ -36,7 +36,7 @@ def test_logits_have_one_row_per_prompt() -> None:
     Act: read the first-token logits.
     Assert: there is one row per prompt, in prompt order.
     """
-    logits = text_model(FakeGenerator()).logits(prompts())
+    logits = text_model(FakeGenerator()).compute_logits(prompts())
 
     assert logits.shape == (3, 5), f"Expected (prompts, vocabulary), got {logits.shape}."
     assert logits[1, 1] > logits[0, 1], "Expected the longer prompt to keep its own row."
@@ -49,9 +49,9 @@ def test_residual_means_average_the_last_position_over_prompts() -> None:
     Assert: row l is (l + 1) times the mean token sum.
     """
     model = text_model(FakeGenerator())
-    sums = [sum(ord(character) for character in text) for text in model.chat_texts(prompts())]
+    sums = [sum(ord(character) for character in text) for text in model.render_chat_texts(prompts())]
 
-    means = model.residual_means(prompts(), 1.0)
+    means = model.compute_residual_means(prompts(), 1.0)
 
     expected = torch.tensor([[(layer + 1) * sum(sums) / 3] * 3 for layer in range(3)])
     assert torch.allclose(means, expected), f"Expected {expected}, got {means}."
@@ -64,20 +64,20 @@ def test_residual_means_need_prompts() -> None:
     Assert: the read fails.
     """
     with pytest.raises(ValueError, match="empty"):
-        text_model(FakeGenerator()).residual_means([], 1.0)
+        text_model(FakeGenerator()).compute_residual_means([], 1.0)
 
 
 def test_winsorize_clamps_to_the_quantile_and_one_leaves_values() -> None:
     """
     Arrange: a residual with one large component.
-    Act: winsorize at the 0.5 quantile and at 1.
+    Act: winsorize_residuals at the 0.5 quantile and at 1.
     Assert: the large component is clamped to the median magnitude, and 1 changes nothing.
     """
     residual = torch.tensor([[1.0, -2.0, 3.0, 100.0]])
 
-    clamped = winsorize(residual, 0.5)
+    clamped = winsorize_residuals(residual, 0.5)
 
-    assert torch.equal(winsorize(residual, 1.0), residual), "Expected quantile 1 to leave the values."
+    assert torch.equal(winsorize_residuals(residual, 1.0), residual), "Expected quantile 1 to leave the values."
     assert clamped.abs().max().item() == pytest.approx(2.5), f"Expected the median magnitude, got {clamped}."
     assert clamped[0, 1].item() == pytest.approx(-2.0), "Expected small components to stay."
 
@@ -98,11 +98,11 @@ def test_missing_outputs_fail() -> None:
             return torch.zeros(1)
 
     with pytest.raises(ValueError, match="no logits"):
-        text_model(Bare()).logits(prompts())
+        text_model(Bare()).compute_logits(prompts())
     with pytest.raises(ValueError, match="no hidden states"):
-        text_model(Bare()).residual_means(prompts(), 1.0)
+        text_model(Bare()).compute_residual_means(prompts(), 1.0)
     with pytest.raises(TypeError, match="Tensor"):
-        text_model(Raw()).responses(prompts())
+        text_model(Raw()).generate_responses(prompts())
 
 
 def test_response_prefix_follows_the_chat_template() -> None:
@@ -111,7 +111,7 @@ def test_response_prefix_follows_the_chat_template() -> None:
     Act: render a prompt.
     Assert: the rendered text is the template output followed by the prefix.
     """
-    rendered = text_model(FakeGenerator(), response_prefix="<think></think>").chat_texts(prompts()[:1])
+    rendered = text_model(FakeGenerator(), response_prefix="<think></think>").render_chat_texts(prompts()[:1])
 
     assert rendered == ["system:s|user:a|assistant:<think></think>"], f"Got {rendered}."
 
@@ -123,7 +123,7 @@ def test_system_role_probe(behavior: str, *, expected: bool) -> None:
     Act: probe it.
     Assert: only a template that keeps the system message supports the role.
     """
-    assert supports_system_role(FakeTokenizer(system_role=behavior)) is expected
+    assert detect_system_role(FakeTokenizer(system_role=behavior)) is expected
 
 
 def test_system_text_leads_the_user_message_without_a_system_role() -> None:
@@ -132,12 +132,14 @@ def test_system_text_leads_the_user_message_without_a_system_role() -> None:
     Act: build the chat with and without a system role.
     Assert: without the role the system text leads the user message, and an empty system prompt is left out.
     """
-    assert chat_messages(Prompt("rules", "ask"), system_role=True) == [
+    assert build_chat_messages(Prompt("rules", "ask"), system_role=True) == [
         {"role": "system", "content": "rules"},
         {"role": "user", "content": "ask"},
     ]
-    assert chat_messages(Prompt("rules", "ask"), system_role=False) == [{"role": "user", "content": "rules\n\nask"}]
-    assert chat_messages(Prompt("", "ask"), system_role=True) == [{"role": "user", "content": "ask"}]
+    assert build_chat_messages(Prompt("rules", "ask"), system_role=False) == [
+        {"role": "user", "content": "rules\n\nask"}
+    ]
+    assert build_chat_messages(Prompt("", "ask"), system_role=True) == [{"role": "user", "content": "ask"}]
 
 
 def test_templates_see_a_fixed_date() -> None:
@@ -146,4 +148,4 @@ def test_templates_see_a_fixed_date() -> None:
     Act: format the fixed date.
     Assert: it is 1 January 2026 on every run.
     """
-    assert fixed_date("%Y-%m-%d") == "2026-01-01"
+    assert format_fixed_date("%Y-%m-%d") == "2026-01-01"
