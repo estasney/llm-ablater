@@ -1,5 +1,5 @@
-# Bump the package version when a merged pull request changes it, in a commit to main, then publish it to PyPI.
-# The publish job lives here because a tag pushed with GITHUB_TOKEN does not start other workflows.
+# Bump the package version when a merged pull request changes it, in a commit to main, then publish it to PyPI and GHCR.
+# The publish and image jobs live here because a tag pushed with GITHUB_TOKEN does not start other workflows.
 name: Bump version
 
 on:
@@ -62,3 +62,12 @@ jobs:
           enable-cache: false
       - run: uv build
       - run: uv publish
+
+  image:
+    needs: bump
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image.yml
+    with:
+      ref: ${{ needs.bump.outputs.tag }}
