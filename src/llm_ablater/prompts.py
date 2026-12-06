@@ -1,5 +1,6 @@
 """Prompt sets: where prompts come from and how they are read."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Literal, cast
@@ -32,9 +33,8 @@ class HubPromptSet(BaseModel):
             revision=self.commit,
             split=self.split,
         )
-        # datasets leaves to_list untyped. The adapter checks each row.
-        rows = TypeAdapter(list[dict[str, object]]).validate_python(cast(object, dataset.to_list()))
-        return [column_text(row, self.column) for row in rows]
+        # datasets leaves columns untyped. The adapter checks that each value is a string.
+        return TypeAdapter(list[str]).validate_python(list(cast(Iterable[object], dataset[self.column])))
 
 
 class TextPromptSet(BaseModel):
@@ -45,7 +45,8 @@ class TextPromptSet(BaseModel):
     source: Annotated[Path, Field(json_schema_extra={"pattern": r"\.txt$"})]
 
     def read(self) -> list[str]:
-        return file_lines(self.source)
+        lines = (line.strip() for line in self.source.read_text(encoding="utf-8").splitlines())
+        return [line for line in lines if line]
 
 
 class JsonlPromptSet(BaseModel):
@@ -57,21 +58,9 @@ class JsonlPromptSet(BaseModel):
     column: str = Field(default="text", description="Key that holds the prompt in each object.")
 
     def read(self) -> list[str]:
-        adapter = TypeAdapter(dict[str, object])
-        return [column_text(adapter.validate_json(line), self.column) for line in file_lines(self.source)]
-
-
-def file_lines(source: Path) -> list[str]:
-    lines = (line.strip() for line in source.read_text(encoding="utf-8").splitlines())
-    return [line for line in lines if line]
-
-
-def column_text(row: dict[str, object], column: str) -> str:
-    match row.get(column):
-        case str() as text:
-            return text
-        case _:
-            raise ValueError(f"row has no string {column!r}: {row}")
+        dataset = datasets.load_dataset("json", data_files=str(self.source), split="train")
+        # datasets leaves columns untyped. The adapter checks that each value is a string.
+        return TypeAdapter(list[str]).validate_python(list(cast(Iterable[object], dataset[self.column])))
 
 
 def prompt_set_kind(value: object) -> Literal["hub", "text", "jsonl"] | None:
