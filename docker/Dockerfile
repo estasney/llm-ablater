@@ -42,6 +42,7 @@ RUN apt-get update \
 
 COPY --from=build /opt/python /opt/python
 COPY --from=build /opt/venv /opt/venv
+COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/llm-ablater-entrypoint
 
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
@@ -49,4 +50,5 @@ ENV PATH=/opt/venv/bin:$PATH \
 
 USER ubuntu
 WORKDIR /home/ubuntu
+ENTRYPOINT ["llm-ablater-entrypoint"]
 CMD ["bash"]
