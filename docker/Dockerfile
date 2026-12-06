@@ -49,4 +49,4 @@ ENV PATH=/opt/venv/bin:$PATH \
 
 USER ubuntu
 WORKDIR /home/ubuntu
-CMD ["python"]
+CMD ["bash"]
