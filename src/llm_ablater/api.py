@@ -1,4 +1,4 @@
-"""Script entry. CLI use too."""
+"""Library entry points. The CLI uses them too."""
 
 from typing import assert_never
 
@@ -32,7 +32,7 @@ def run_ablation(
 
 
 def prepare_scorer(config: ScorerConfig, model: OutputSource, system_prompt: str) -> Scorer:
-    """Call before edit."""
+    """Call before any edit."""
     match config:
         case KLDivergenceConfig():
             return prepare_kl_divergence(config, model, system_prompt)

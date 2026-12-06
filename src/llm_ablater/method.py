@@ -1,4 +1,4 @@
-"""Method interface. Baseline already read."""
+"""Method interface, after baselines are read."""
 
 from collections.abc import Mapping, Sequence
 from typing import Protocol
@@ -10,17 +10,17 @@ from torch import Tensor
 
 
 class EditSite(Protocol):
-    """Edit = low-rank factor product, add to weight."""
+    """The edit is a low-rank factor product added to the weight."""
 
     @property
     def device(self) -> torch.device: ...
 
     def read_base_weight(self) -> Tensor:
-        """Full precision. Shape (out, in)."""
+        """Full precision, shape (out, in)."""
         ...
 
     def write_factors(self, lora_a: Tensor, lora_b: Tensor) -> None:
-        """Edit = `lora_b @ lora_a`."""
+        """Set the edit to `lora_b @ lora_a`."""
         ...
 
 
@@ -48,5 +48,5 @@ class Method[P: BaseModel](Protocol):
     def suggest_parameters(self, trial: BaseTrial, model: EditableModel) -> P: ...
 
     def apply_parameters(self, model: EditableModel, parameters: P) -> None:
-        """Edit zero on entry."""
+        """Every edit is zero on entry."""
         ...

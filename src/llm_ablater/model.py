@@ -1,4 +1,4 @@
-"""Model two stage. Load. Then LoRA adapter hold edit."""
+"""Model in two stages. Loaded, then with LoRA adapters holding edits."""
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -46,12 +46,12 @@ class ChatTokenizer(Protocol):
 
 
 def format_fixed_date(format: str) -> str:
-    """Some template put today date. Fixed date, same prompt every day."""
+    """Some templates insert today's date. A fixed date keeps prompts stable."""
     return datetime(2026, 1, 1, tzinfo=UTC).strftime(format)
 
 
 def detect_system_role(tokenizer: ChatTokenizer) -> bool:
-    """Some template reject system message, some drop. Render, look."""
+    """Some templates reject a system message and some drop it. Render one and check."""
     sentinel = "LLM_ABLATER_SYSTEM_ROLE_PROBE"
     try:
         rendered = tokenizer.apply_chat_template(
@@ -102,7 +102,7 @@ class TextModel:
     def generate(
         self, prompts: Sequence[Prompt], max_new_tokens: int, **options: bool
     ) -> tuple[int, GenerateDecoderOnlyOutput]:
-        """Prompt token length, `generate` output."""
+        """Prompt length in tokens, and the `generate` output."""
         inputs = self.tokenizer(
             self.render_chat_texts(prompts), return_tensors="pt", padding=True, return_token_type_ids=False
         ).to(self.device)
@@ -132,7 +132,7 @@ class TextModel:
         return self.tokenizer.batch_decode(output.sequences[:, prompt_length:], skip_special_tokens=True)
 
     def compute_logits(self, prompts: Sequence[Prompt]) -> Tensor:
-        """First response token. Shape (prompt, vocabulary)."""
+        """First response token, shape (prompt, vocabulary)."""
         return torch.cat([self.compute_batch_logits(batch) for batch in batched(prompts, self.generation.batch_size)])
 
     def compute_batch_logits(self, prompts: Sequence[Prompt]) -> Tensor:
@@ -144,7 +144,7 @@ class TextModel:
                 raise ValueError("generate returned no logits")
 
     def compute_residual_means(self, prompts: Sequence[Prompt], winsorization_quantile: float) -> Tensor:
-        """First response token. Shape (layer + 1, hidden). Row 0 embedding."""
+        """Mean at the first response token, shape (layer + 1, hidden). Row 0 is the embeddings."""
         if not prompts:
             raise ValueError("prompts must not be empty")
         sums = [
@@ -154,7 +154,7 @@ class TextModel:
         return (torch.stack(sums).sum(dim=0) / len(prompts)).to(torch.float32)
 
     def collect_batch_residuals(self, prompts: Sequence[Prompt], winsorization_quantile: float) -> Tensor:
-        """First response token. Shape (prompt, layer + 1, hidden). CPU."""
+        """First response token, shape (prompt, layer + 1, hidden), on CPU."""
         _, output = self.generate(prompts, 1, output_hidden_states=True, use_cache=False)
         match output.hidden_states:
             case (first_step, *_):
@@ -165,7 +165,7 @@ class TextModel:
 
 
 def winsorize_residuals(residuals: Tensor, quantile: float) -> Tensor:
-    """Clamp each vector to own magnitude quantile. 1 no-op."""
+    """Clamp each vector to a quantile of its magnitudes. 1 changes nothing."""
     if quantile >= 1:
         return residuals
     thresholds = torch.quantile(residuals.abs(), quantile, dim=-1, keepdim=True)
@@ -179,7 +179,7 @@ class LoadedModel:
 
 
 def load_model(model: ModelConfig, generation: GenerationConfig, quantization: QuantBackend) -> LoadedModel:
-    # AutoTokenizer.from_pretrained untyped.
+    # AutoTokenizer.from_pretrained is untyped.
     match cast(object, AutoTokenizer.from_pretrained(model.id, revision=model.commit, gguf_file=model.gguf_file)):
         case PreTrainedTokenizerBase() as tokenizer:
             pass
@@ -187,12 +187,12 @@ def load_model(model: ModelConfig, generation: GenerationConfig, quantization: Q
             raise TypeError(f"{model.id} tokenizer is not a PreTrainedTokenizerBase")
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
-    # Decoder-only generate need left pad.
+    # Decoder-only generation needs left padding.
     tokenizer.padding_side = "left"
     match model.dtype:
         case "auto":
             dtype: torch.dtype | str = "auto"
-            # "auto" almost always bfloat16.
+            # "auto" almost always means bfloat16.
             compute_dtype = torch.bfloat16
         case name:
             compute_dtype = getattr(torch, name)
@@ -213,13 +213,13 @@ def load_model(model: ModelConfig, generation: GenerationConfig, quantization: Q
             f"{len(offloaded)} weights (such as {', '.join(offloaded[:3])}) do not fit in device memory. "
             "Weight edits need every weight resident. Change device_map or max_memory, or quantize the model."
         )
-    # transformers types wrong. Every causal LM has these.
+    # transformers' types are wrong here. Every causal LM has these interfaces.
     text = TextModel(cast(Generator, network), cast(ChatTokenizer, tokenizer), generation, network.device)
     return LoadedModel(network, text)
 
 
 class LoraSite:
-    """Edit = `lora_b @ lora_a`, add to weight."""
+    """The edit `lora_b @ lora_a` is added to the weight."""
 
     def __init__(self, module: LoraLayer, quantization: QuantBackend) -> None:
         self.module = module
@@ -237,7 +237,7 @@ class LoraSite:
                 raise TypeError(f"LoRA adapters are {other}, not Linear")
 
     def read_base_weight(self) -> Tensor:
-        """Full precision. Shape (out, in)."""
+        """Full precision, shape (out, in)."""
         weight = self.quantization.dequantize_weight(self.module.get_base_layer())
         return weight.view(weight.shape[0], -1)
 
@@ -290,7 +290,7 @@ def require_lora_layer(module: Module) -> LoraLayer:
 
 
 def attach_adapters(loaded: LoadedModel, quantization: QuantBackend, lora_rank: int) -> AdaptedModel:
-    """PEFT swap matrix in place. Text model use adapter after."""
+    """PEFT swaps the matrices in place, so the text model uses the adapters after."""
     paths = find_layer_paths(loaded.network, loaded.network.config.model_type)
     config = LoraConfig(
         r=lora_rank,
@@ -311,6 +311,6 @@ def attach_adapters(loaded: LoadedModel, quantization: QuantBackend, lora_rank: 
         for layer in paths
     ]
     adapted = AdaptedModel(loaded.text, targets, lora_rank)
-    # PEFT fills A from global RNG.
+    # PEFT fills A from the global RNG.
     adapted.reset_adapters()
     return adapted

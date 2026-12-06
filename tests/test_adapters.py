@@ -22,7 +22,7 @@ def test_site_adds_the_written_product_and_reset_removes_it() -> None:
     """
     Arrange: linear, rank-1 adapter.
     Act: write, run, reset, run.
-    Assert: output gains `x A^T B^T`. Reset gives base.
+    Assert: output gains `x A^T B^T`. Reset gives the base output.
     """
     module = lora_linear()
     lora = LoraSite(module, NoQuantization())
@@ -44,7 +44,7 @@ def test_adapted_model_lists_components_and_resets_every_site() -> None:
     """
     Arrange: two layers, nonzero edits.
     Act: reset.
-    Assert: layers, components, rank reported. Adapters zero.
+    Assert: layers, components and rank are reported. Adapters are zero.
     """
     sites = [{"mlp.down_proj": [site()], "attn.o_proj": [site()]} for _ in range(2)]
     for layer in sites:
@@ -80,7 +80,7 @@ def test_no_quantization_adds_no_load_arguments_and_reads_float32() -> None:
     """
     Arrange: half-precision linear.
     Act: no-quantization backend, read arguments and weight.
-    Assert: no arguments. Weight same, float32.
+    Assert: no arguments. Weight is unchanged, in float32.
     """
     layer = Linear(2, 2).to(torch.float16)
 

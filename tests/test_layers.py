@@ -15,7 +15,7 @@ def test_llama_layout_gives_attention_and_mlp_paths() -> None:
     """
     Arrange: two decoder layers at `model.layers`.
     Act: Llama layer paths.
-    Assert: attention output, MLP down projection per layer.
+    Assert: attention output and MLP down projection per layer.
     """
     paths = find_layer_paths(decoder(ModuleList([Module(), Module()])), "llama")
 

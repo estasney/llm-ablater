@@ -14,14 +14,14 @@ class Prompt:
 
 
 class HubPromptSet(BaseModel):
-    """Hugging Face dataset. Source `hf:<owner>/<name>`."""
+    """Hugging Face dataset. The source is `hf:<owner>/<name>`."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     source: Annotated[str, Field(pattern=r"^hf:\S+$")]
-    split: str = Field(description="Split, maybe slice. Example `train[:400]`.")
+    split: str = Field(description="Split, with an optional slice, such as `train[:400]`.")
     column: str = "text"
-    subset: str | None = Field(default=None, description="Dataset config name.")
+    subset: str | None = Field(default=None, description="Dataset configuration name.")
     commit: str | None = Field(default=None, description="Dataset commit.")
 
     def read_texts(self) -> list[str]:
@@ -31,12 +31,12 @@ class HubPromptSet(BaseModel):
             revision=self.commit,
             split=self.split,
         )
-        # datasets columns untyped.
+        # datasets columns are untyped.
         return TypeAdapter(list[str]).validate_python(list(cast(Iterable[object], dataset[self.column])))
 
 
 class TextPromptSet(BaseModel):
-    """One prompt per line. Skip blank."""
+    """One prompt per line. Blank lines are skipped."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -48,21 +48,21 @@ class TextPromptSet(BaseModel):
 
 
 class JsonlPromptSet(BaseModel):
-    """One object per line. Skip blank."""
+    """One object per line. Blank lines are skipped."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     source: Annotated[Path, Field(json_schema_extra={"pattern": r"\.jsonl$"})]
-    column: str = Field(default="text", description="Prompt key.")
+    column: str = Field(default="text", description="Key that holds the prompt.")
 
     def read_texts(self) -> list[str]:
         dataset = datasets.load_dataset("json", data_files=str(self.source), split="train")
-        # datasets columns untyped.
+        # datasets columns are untyped.
         return TypeAdapter(list[str]).validate_python(list(cast(Iterable[object], dataset[self.column])))
 
 
 def classify_prompt_set(value: object) -> Literal["hub", "text", "jsonl"] | None:
-    """`hf:` hub dataset. Else file suffix pick format."""
+    """`hf:` is a hub dataset. Otherwise the file suffix picks the format."""
     match value:
         case HubPromptSet():
             return "hub"

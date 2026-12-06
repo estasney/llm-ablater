@@ -28,7 +28,7 @@ class FakeOutputs:
 def test_evaluation_reads_each_output_once() -> None:
     """
     Arrange: evaluation, fake outputs.
-    Act: read responses, logits twice.
+    Act: read responses and logits twice.
     Assert: one model read per output kind.
     """
     outputs = FakeOutputs()
@@ -48,7 +48,7 @@ def test_kl_divergence_is_zero_for_the_baseline_and_grows_with_change(prompt_fil
     """
     Arrange: KL scorer on fake outputs.
     Act: score same, then shifted logits.
-    Assert: same 0. Shifted above 0.
+    Assert: same scores 0. Shifted scores above 0.
     """
     outputs = FakeOutputs()
     scorer = prepare_kl_divergence(KLDivergenceConfig(prompts=TextPromptSet(source=prompt_files[0])), outputs, "s")

@@ -20,7 +20,7 @@ def test_responses_hold_only_new_tokens_and_follow_the_batch_size() -> None:
     """
     Arrange: three prompts, batch size two.
     Act: responses.
-    Assert: three new tokens only. Batches of two, one.
+    Assert: only the three new tokens. Batches of two and one.
     """
     generator = FakeGenerator()
 
@@ -34,7 +34,7 @@ def test_logits_have_one_row_per_prompt() -> None:
     """
     Arrange: three prompts, different token sums.
     Act: first-token logits.
-    Assert: row per prompt, in order.
+    Assert: one row per prompt, in order.
     """
     logits = text_model(FakeGenerator()).compute_logits(prompts())
 
@@ -71,7 +71,7 @@ def test_winsorize_clamps_to_the_quantile_and_one_leaves_values() -> None:
     """
     Arrange: one large component.
     Act: winsorize at 0.5, at 1.
-    Assert: clamped to median magnitude. 1 no-op.
+    Assert: clamped to median magnitude. 1 changes nothing.
     """
     residual = torch.tensor([[1.0, -2.0, 3.0, 100.0]])
 
@@ -84,9 +84,9 @@ def test_winsorize_clamps_to_the_quantile_and_one_leaves_values() -> None:
 
 def test_missing_outputs_fail() -> None:
     """
-    Arrange: generator with no logits, no hidden states. Another returns tensor.
+    Arrange: generator with no logits or hidden states, and one returning a tensor.
     Act: read logits, residuals. Generate with second.
-    Assert: each fails, names missing part.
+    Assert: each fails and names the missing part.
     """
 
     class Bare(FakeGenerator):
@@ -121,7 +121,7 @@ def test_system_role_probe(behavior: str, *, expected: bool) -> None:
     """
     Arrange: template keeps, drops, rejects system message.
     Act: probe.
-    Assert: only keep supports role.
+    Assert: only keeping supports the role.
     """
     assert detect_system_role(FakeTokenizer(system_role=behavior)) is expected
 
@@ -130,7 +130,7 @@ def test_system_text_leads_the_user_message_without_a_system_role() -> None:
     """
     Arrange: prompt with system message, one without.
     Act: chat with and without system role.
-    Assert: no role, system text leads user message. Empty system left out.
+    Assert: without the role, system text leads the user message. Empty system is left out.
     """
     assert build_chat_messages(Prompt("rules", "ask"), system_role=True) == [
         {"role": "system", "content": "rules"},
@@ -146,6 +146,6 @@ def test_templates_see_a_fixed_date() -> None:
     """
     Arrange: date format.
     Act: format fixed date.
-    Assert: 1 January 2026.
+    Assert: it is 1 January 2026.
     """
     assert format_fixed_date("%Y-%m-%d") == "2026-01-01"

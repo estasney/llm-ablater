@@ -1,4 +1,4 @@
-"""bitsandbytes 4-bit ported from Heretic (https://github.com/p-e-w/heretic),
+"""The bitsandbytes 4-bit backend is ported from Heretic (https://github.com/p-e-w/heretic),
 Copyright (C) 2025-2026 Philipp Emanuel Weidmann + contributors.
 """
 
@@ -17,11 +17,11 @@ from transformers import BitsAndBytesConfig, HqqConfig
 
 class QuantBackend(Protocol):
     def build_model_kwargs(self, dtype: torch.dtype) -> dict[str, object]:
-        """`dtype` = quantized layer compute dtype."""
+        """`dtype` is the compute dtype of quantized layers."""
         ...
 
     def dequantize_weight(self, layer: Module) -> Tensor:
-        """Base layer under LoRA. float32, layer own shape."""
+        """Base layer weight under LoRA, in float32, with the layer's shape."""
         ...
 
 
@@ -95,7 +95,7 @@ class HqqQuantization(BaseModel):
 
     kind: Literal["hqq"] = "hqq"
     nbits: Literal[1, 2, 3, 4, 8] = Field(default=4, description="Bits per weight.")
-    group_size: PositiveInt = Field(default=64, description="Weights per scale and zero point.")
+    group_size: PositiveInt = Field(default=64, description="Weights that share one scale and zero point.")
 
     def build_model_kwargs(self, dtype: torch.dtype) -> dict[str, object]:
         return {"quantization_config": HqqConfig(nbits=self.nbits, group_size=self.group_size)}

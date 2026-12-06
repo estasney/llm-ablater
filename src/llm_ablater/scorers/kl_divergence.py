@@ -1,4 +1,4 @@
-"""First response token KL from base model. Lower, less damage."""
+"""KL divergence of the first response token from the base model. Lower means less damage."""
 
 from typing import Literal
 
@@ -15,7 +15,7 @@ class KLDivergenceConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     kind: Literal["kl_divergence"] = "kl_divergence"
-    prompts: PromptSet = Field(description="First token distribution must stay near base model.")
+    prompts: PromptSet = Field(description="Prompts whose first-token distribution should stay near the base model.")
     objective: Direction | None = Direction.minimize
 
 
@@ -39,6 +39,6 @@ class KLDivergence:
 
 
 def prepare_kl_divergence(settings: KLDivergenceConfig, model: OutputSource, system_prompt: str) -> KLDivergence:
-    """Call before edit."""
+    """Call before any edit."""
     prompts = tuple(load_prompts(settings.prompts, system_prompt))
     return KLDivergence(settings, prompts, functional.log_softmax(model.compute_logits(prompts), dim=-1))

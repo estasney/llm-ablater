@@ -35,7 +35,7 @@ class ShiftedOutputs:
 
 @dataclass
 class ShiftModel:
-    """State is one number. Method sets, reset clears."""
+    """State is one number. The method sets it, reset clears it."""
 
     state: ShiftedOutputs
 
@@ -83,7 +83,7 @@ class ShiftMethod:
 
 
 class DistanceScorer:
-    """Distance of shift from 0.3. Lower better."""
+    """Distance of the shift from 0.3. Lower is better."""
 
     @property
     def name(self) -> str:
@@ -135,7 +135,7 @@ def test_study_records_each_trial_with_its_parameters_and_scores(tmp_path: Path)
     """
     Arrange: fake model, method, two scorers, one report only.
     Act: three trials.
-    Assert: three recorded, method parameter type, both scores.
+    Assert: three recorded, each with method parameters and both scores.
     """
     model = ShiftModel(ShiftedOutputs())
 
@@ -158,8 +158,8 @@ def test_study_records_each_trial_with_its_parameters_and_scores(tmp_path: Path)
 def test_resume_runs_only_the_missing_trials(tmp_path: Path) -> None:
     """
     Arrange: checkpoint, two trials.
-    Act: resume, same config, two trials.
-    Assert: no new trial. Recorded trials back.
+    Act: resume with the same two-trial config.
+    Assert: no new trial. Recorded trials return.
     """
     first = study(tmp_path, 2)
 

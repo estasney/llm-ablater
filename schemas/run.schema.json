@@ -59,7 +59,7 @@
         },
         "response_prefix": {
           "default": "",
-          "description": "Text after chat template. Compare where response differ.",
+          "description": "Text after the chat template, so responses compare where they differ.",
           "title": "Response Prefix",
           "type": "string"
         }
@@ -92,7 +92,7 @@
         },
         "group_size": {
           "default": 64,
-          "description": "Weights per scale and zero point.",
+          "description": "Weights that share one scale and zero point.",
           "exclusiveMinimum": 0,
           "title": "Group Size",
           "type": "integer"
@@ -103,7 +103,7 @@
     },
     "HubPromptSet": {
       "additionalProperties": false,
-      "description": "Hugging Face dataset. Source `hf:<owner>/<name>`.",
+      "description": "Hugging Face dataset. The source is `hf:<owner>/<name>`.",
       "properties": {
         "source": {
           "pattern": "^hf:\\S+$",
@@ -111,7 +111,7 @@
           "type": "string"
         },
         "split": {
-          "description": "Split, maybe slice. Example `train[:400]`.",
+          "description": "Split, with an optional slice, such as `train[:400]`.",
           "title": "Split",
           "type": "string"
         },
@@ -130,7 +130,7 @@
             }
           ],
           "default": null,
-          "description": "Dataset config name.",
+          "description": "Dataset configuration name.",
           "title": "Subset"
         },
         "commit": {
@@ -156,7 +156,7 @@
     },
     "JsonlPromptSet": {
       "additionalProperties": false,
-      "description": "One object per line. Skip blank.",
+      "description": "One object per line. Blank lines are skipped.",
       "properties": {
         "source": {
           "format": "path",
@@ -166,7 +166,7 @@
         },
         "column": {
           "default": "text",
-          "description": "Prompt key.",
+          "description": "Key that holds the prompt.",
           "title": "Column",
           "type": "string"
         }
@@ -188,33 +188,33 @@
         },
         "good_prompts": {
           "$ref": "#/$defs/PromptSet",
-          "description": "Prompt give wanted response."
+          "description": "Prompts that give wanted responses."
         },
         "bad_prompts": {
           "$ref": "#/$defs/PromptSet",
-          "description": "Prompt give unwanted response."
+          "description": "Prompts that give unwanted responses."
         },
         "orthogonalize_direction": {
           "default": true,
-          "description": "Cut only refusal part orthogonal to good direction.",
+          "description": "Remove only the refusal part orthogonal to the good direction.",
           "title": "Orthogonalize Direction",
           "type": "boolean"
         },
         "row_normalization": {
           "$ref": "#/$defs/RowNormalization",
           "default": "full",
-          "description": "`none` raw weight. `pre` edit normalized row. `full` `pre`, then restore row norm."
+          "description": "`none` edits raw weights. `pre` edits normalized rows. `full` is `pre`, then restores row norms."
         },
         "full_normalization_lora_rank": {
           "default": 3,
-          "description": "LoRA rank for `full`.",
+          "description": "LoRA rank for `full` normalization.",
           "exclusiveMinimum": 0,
           "title": "Full Normalization Lora Rank",
           "type": "integer"
         },
         "winsorization_quantile": {
           "default": 1.0,
-          "description": "Clamp residual to magnitude quantile. 1 off.",
+          "description": "Clamp residuals to this magnitude quantile. 1 turns it off.",
           "exclusiveMinimum": 0,
           "maximum": 1,
           "title": "Winsorization Quantile",
@@ -259,7 +259,7 @@
             }
           ],
           "default": null,
-          "description": "GGUF file. Dequantize on load.",
+          "description": "GGUF file. Dequantized on load.",
           "title": "Gguf File"
         },
         "dtype": {
@@ -291,7 +291,7 @@
             }
           ],
           "default": null,
-          "description": "Max memory per device. Example `{'0': '20GB', 'cpu': '64GB'}`.",
+          "description": "Maximum memory per device, such as `{'0': '20GB', 'cpu': '64GB'}`.",
           "title": "Max Memory"
         },
         "trust_remote_code": {
@@ -352,7 +352,7 @@
         },
         "prompts": {
           "$ref": "#/$defs/PromptSet",
-          "description": "First token distribution must stay near base model."
+          "description": "Prompts whose first-token distribution should stay near the base model."
         },
         "objective": {
           "anyOf": [
@@ -383,7 +383,7 @@
         },
         "n_startup_trials": {
           "default": 30,
-          "description": "Random trial before sampler model.",
+          "description": "Random trials before the sampler starts modeling.",
           "minimum": 0,
           "title": "N Startup Trials",
           "type": "integer"
@@ -405,7 +405,7 @@
     },
     "TextPromptSet": {
       "additionalProperties": false,
-      "description": "One prompt per line. Skip blank.",
+      "description": "One prompt per line. Blank lines are skipped.",
       "properties": {
         "source": {
           "format": "path",

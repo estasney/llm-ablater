@@ -34,7 +34,7 @@ def test_run_loads_prepares_and_searches(
     """
     Arrange: fake loader, fake adapter step, two layers of real LoRA sites.
     Act: two trials.
-    Assert: both recorded with KL. Adapters zero at end.
+    Assert: both are recorded with KL. Adapters are zero at the end.
     """
     good, bad = prompt_files
     text = TextModel(FakeGenerator(), FakeTokenizer(), GenerationConfig(batch_size=2), torch.device("cpu"))

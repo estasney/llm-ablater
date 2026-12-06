@@ -24,7 +24,7 @@ class RunConfig(BaseModel):
 
     @property
     def checkpoint_path(self) -> Path:
-        """Not letter, digit, `_`, `-` become `--`."""
+        """Characters other than letters, digits, `_` and `-` become `--`."""
         name = "".join(character if character.isalnum() or character in "_-" else "--" for character in self.model.id)
         return self.study.checkpoint_dir / f"{name}.jsonl"
 

@@ -51,7 +51,7 @@ class FakeTokenizer:
 
 
 class FakeGenerator:
-    """Answers tokens 7, 8, 9... Logits, residuals from prompt token sum."""
+    """Answers with tokens 7, 8, 9... Logits and residuals come from the prompt token sum."""
 
     def __init__(self, layers: int = 2, hidden: int = 3, vocabulary: int = 5) -> None:
         self.layers = layers
@@ -75,7 +75,7 @@ class FakeGenerator:
                 for layer in range(self.layers + 1)
             ),
         )
-        # transformers annotations wrong. Real outputs match these.
+        # transformers' annotations are wrong. Real outputs match these.
         return GenerateDecoderOnlyOutput(
             sequences=cast(torch.LongTensor, torch.cat([input_ids, answer], dim=1)),
             logits=(totals * torch.arange(self.vocabulary),) if kwargs.get("output_logits") else None,

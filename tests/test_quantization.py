@@ -26,14 +26,14 @@ def original_weight() -> Tensor:
 
 
 def quantize_4bit(weight: Tensor) -> Linear4bit:
-    """Device move quantizes."""
+    """Moving to a device quantizes."""
     layer = Linear4bit(64, 8, bias=False, compute_dtype=torch.bfloat16, quant_type="nf4", compress_statistics=True)
     layer.weight.data = weight.to(torch.bfloat16)
     return layer.to("cpu")
 
 
 def quantize_8bit(weight: Tensor) -> Linear8bitLt:
-    """Device move quantizes."""
+    """Moving to a device quantizes."""
     layer = Linear8bitLt(64, 8, bias=False, has_fp16_weights=False)
     layer.weight.data = weight.to(torch.float16)
     return layer.to("cpu")
@@ -85,7 +85,7 @@ def test_hqq_loads_with_its_bits_and_group_size() -> None:
     """
     Arrange: HQQ, 3 bits, group 32.
     Act: load arguments.
-    Assert: bits and group size in config.
+    Assert: config carries bits and group size.
     """
     kwargs = HqqQuantization(nbits=3, group_size=32).build_model_kwargs(torch.bfloat16)
 
@@ -109,9 +109,9 @@ def test_quantized_layer_reads_back_close_to_the_original_in_float32(
     backend: QuantizationConfig, layer: torch.nn.Module, tolerance: float
 ) -> None:
     """
-    Arrange: weight quantized by backend layer type.
+    Arrange: weight quantized by the backend's layer type.
     Act: dequantize.
-    Assert: float32, original shape, near original.
+    Assert: float32, original shape, close to original.
     """
     weight = backend.dequantize_weight(layer)
 
@@ -128,9 +128,9 @@ def test_quantized_layer_reads_back_close_to_the_original_in_float32(
 )
 def test_plain_linear_reads_as_it_is_and_other_layers_fail(backend: QuantizationConfig) -> None:
     """
-    Arrange: unquantized half-precision Linear. Non-Linear layer.
+    Arrange: unquantized half-precision Linear, and a non-Linear layer.
     Act: dequantize both.
-    Assert: Linear same, float32. Other fails.
+    Assert: Linear is unchanged, in float32. The other fails.
     """
     layer = Linear(2, 2).to(torch.float16)
 
@@ -144,9 +144,9 @@ def test_plain_linear_reads_as_it_is_and_other_layers_fail(backend: Quantization
 
 def test_lora_sites_read_quantized_base_weights() -> None:
     """
-    Arrange: PEFT LoRA around bnb 4-bit, HQQ.
+    Arrange: PEFT LoRA around bnb 4-bit and HQQ layers.
     Act: read as LoRA, read base weight and device.
-    Assert: dequantized, (out, in), CPU.
+    Assert: dequantized, (out, in), on CPU.
     """
     config = LoraConfig(r=1, lora_alpha=1)
     bnb_layer = quantize_4bit(original_weight())
@@ -175,7 +175,7 @@ def test_quantization_config_parses_by_kind(data: dict[str, object], expected: Q
     """
     Arrange: quantization section.
     Act: parse.
-    Assert: kind picks backend.
+    Assert: kind picks the backend.
     """
     parsed = TypeAdapter(QuantizationConfig).validate_python(data)
 

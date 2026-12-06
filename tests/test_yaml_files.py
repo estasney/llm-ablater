@@ -12,7 +12,7 @@ def test_reading_yaml_file_reports_invalid_yaml(tmp_path: Path) -> None:
     """
     Arrange: invalid YAML.
     Act: load.
-    Assert: CommandError names file, says not valid YAML.
+    Assert: CommandError names the file and says it is not valid YAML.
     """
     path = tmp_path / "run.yaml"
     path.write_text("model: [unclosed\n", encoding="utf-8")
@@ -25,7 +25,7 @@ def test_reading_yaml_file_reports_the_path_of_each_problem(tmp_path: Path) -> N
     """
     Arrange: unknown model field, unknown scorer field.
     Act: load.
-    Assert: CommandError lists dotted path of each.
+    Assert: CommandError lists the dotted path of each.
     """
     path = tmp_path / "run.yaml"
     path.write_text(
