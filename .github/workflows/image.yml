@@ -1,0 +1,70 @@
+# Build the Docker image. Pull requests build it without a push.
+# Bump version calls this workflow at the new tag, so the image gets the version tag.
+name: Image
+
+on:
+  push:
+    branches: [main]
+    paths: ['docker/**', '.dockerignore', '.github/workflows/image.yml']
+  pull_request:
+    paths: ['docker/**', '.dockerignore', '.github/workflows/image.yml']
+  workflow_call:
+    inputs:
+      ref:
+        description: The tag to build. The image gets its version as a tag.
+        type: string
+        required: true
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: image-${{ inputs.ref || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/llm-ablater
+    steps:
+      - name: Free runner disk for the image layers
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/share/swift /usr/local/lib/android /usr/local/.ghcup /opt/hostedtoolcache
+          df -h /
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Image tags
+        id: tags
+        env:
+          VERSION_TAG: ${{ inputs.ref != '' }}
+        run: |
+          {
+            echo 'tags<<EOF'
+            echo "$IMAGE:$(git rev-parse HEAD)"
+            echo "$IMAGE:latest"
+            if [ "$VERSION_TAG" = true ]; then
+              echo "$IMAGE:$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+            fi
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/Dockerfile
+          push: ${{ inputs.ref != '' || github.event_name != 'pull_request' }}
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache
+          cache-to: ${{ (inputs.ref != '' || github.event_name != 'pull_request') && format('type=registry,ref={0}:buildcache,mode=max', env.IMAGE) || '' }}
