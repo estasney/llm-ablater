@@ -16,7 +16,9 @@ classifiers = [
 requires-python = ">=3.12"
 dependencies = [
     "accelerate>=1.15,<2.0.0",
+    "bitsandbytes>=0.50.2,<0.51.0",
     "datasets>=5.0,<6.0.0",
+    "hqq>=0.2.8.post1,<0.3.0",
     "optuna>=5.0,<6.0.0",
     "peft>=0.21,<1.0.0",
     "pydantic>=2.14,<3.0.0",
