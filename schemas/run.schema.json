@@ -3,7 +3,7 @@
   "$defs": {
     "Bnb4bitQuantization": {
       "additionalProperties": false,
-      "description": "bitsandbytes NF4 with double quantization, as in Heretic.",
+      "description": "bitsandbytes NF4 with double quantization.",
       "properties": {
         "kind": {
           "const": "bnb_4bit",
@@ -17,7 +17,7 @@
     },
     "Bnb8bitQuantization": {
       "additionalProperties": false,
-      "description": "bitsandbytes LLM.int8(), read back the way PEFT dequantizes it.",
+      "description": "bitsandbytes LLM.int8().",
       "properties": {
         "kind": {
           "const": "bnb_8bit",
@@ -69,7 +69,7 @@
     },
     "HqqQuantization": {
       "additionalProperties": false,
-      "description": "Half-Quadratic Quantization, read back the way PEFT dequantizes it. The defaults are those of transformers.",
+      "description": "Half-Quadratic Quantization.",
       "properties": {
         "kind": {
           "const": "hqq",

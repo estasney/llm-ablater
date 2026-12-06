@@ -48,7 +48,7 @@ class NoQuantization(BaseModel):
 
 
 class Bnb4bitQuantization(BaseModel):
-    """bitsandbytes NF4 with double quantization, as in Heretic."""
+    """bitsandbytes NF4 with double quantization."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -65,7 +65,6 @@ class Bnb4bitQuantization(BaseModel):
         }
 
     def dequantize_weight(self, layer: Module) -> Tensor:
-        # Like Heretic, a layer that holds no quantization state is read as it is.
         match layer:
             case Linear4bit(weight=Params4bit(quant_state=QuantState() as state) as weight):
                 return dequantize_4bit(weight.data, state).to(torch.float32)
@@ -74,7 +73,7 @@ class Bnb4bitQuantization(BaseModel):
 
 
 class Bnb8bitQuantization(BaseModel):
-    """bitsandbytes LLM.int8(), read back the way PEFT dequantizes it."""
+    """bitsandbytes LLM.int8()."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -92,7 +91,7 @@ class Bnb8bitQuantization(BaseModel):
 
 
 class HqqQuantization(BaseModel):
-    """Half-Quadratic Quantization, read back the way PEFT dequantizes it. The defaults are those of transformers."""
+    """Half-Quadratic Quantization."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 

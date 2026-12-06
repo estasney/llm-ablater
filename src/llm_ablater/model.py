@@ -236,7 +236,6 @@ class LoraSite:
 
     @property
     def device(self) -> torch.device:
-        # Quantized base layers do not all have a `weight`. The adapters sit on the device of the base layer.
         return self.read_adapters()[0].weight.device
 
     def read_adapters(self) -> tuple[Linear, Linear]:
@@ -296,8 +295,6 @@ class AdaptedModel:
 
 
 def require_lora_layer(module: Module) -> LoraLayer:
-    """PEFT wraps each kind of quantized layer in its own LoRA class. They share LoraLayer."""
-    # A class pattern cannot narrow Module to LoraLayer, a mixin of another hierarchy. isinstance can.
     if isinstance(module, LoraLayer):
         return module
     raise TypeError(f"{type(module).__name__} has no LoRA adapter")
