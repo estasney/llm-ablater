@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
+from llm_ablater.cli.yaml_files import load_run_config, render_run_config_schema
 from llm_ablater.errors import CommandError
-from llm_ablater.yaml_files import load_run_config, render_run_config_schema
 
 
 def test_load_run_config_reports_invalid_yaml(tmp_path: Path) -> None:

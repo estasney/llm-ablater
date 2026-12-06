@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from llm_ablater.yaml_files import load_run_config
+from llm_ablater.cli.yaml_files import load_run_config
 
 
 @pytest.mark.parametrize(
