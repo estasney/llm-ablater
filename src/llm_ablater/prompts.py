@@ -48,7 +48,7 @@ class TextPromptSet(BaseModel):
 
 
 class JsonlPromptSet(BaseModel):
-    """One object per line. Blank lines are skipped."""
+    """JSONL, one object per line. Blank lines are skipped."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 

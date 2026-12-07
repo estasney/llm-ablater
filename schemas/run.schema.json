@@ -156,7 +156,7 @@
     },
     "JsonlPromptSet": {
       "additionalProperties": false,
-      "description": "One object per line. Blank lines are skipped.",
+      "description": "JSONL, one object per line. Blank lines are skipped.",
       "properties": {
         "source": {
           "format": "path",
@@ -214,7 +214,7 @@
         },
         "winsorization_quantile": {
           "default": 1.0,
-          "description": "Residual clamp quantile. 1 disables.",
+          "description": "Residual clamp quantile. Set to 1 to disable.",
           "exclusiveMinimum": 0,
           "maximum": 1,
           "title": "Winsorization Quantile",

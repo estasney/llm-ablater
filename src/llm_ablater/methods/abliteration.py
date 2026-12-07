@@ -43,7 +43,7 @@ class AbliterationConfig(BaseModel):
         default=1.0,
         gt=0,
         le=1,
-        description="Residual clamp quantile. 1 disables.",
+        description="Residual clamp quantile. Set to 1 to disable.",
     )
 
 
