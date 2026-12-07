@@ -7,7 +7,8 @@ import transformers
 
 from llm_ablater.evaluation import Scorer
 from llm_ablater.methods.abliteration import AbliterationConfig, AbliterationParameters, prepare_abliteration
-from llm_ablater.model import LoadedModel, TextModel, attach_adapters, load_model
+from llm_ablater.methods.ara import AraConfig, AraParameters, prepare_ara
+from llm_ablater.model import LoadedModel, TextModel, attach_adapters, build_module_io_reader, load_model
 from llm_ablater.probe import RunState, probe_run_state
 from llm_ablater.run_config import RunConfig, ScorerConfig
 from llm_ablater.scorers.benchmark_score import BenchmarkScore, BenchmarkScoreConfig, EvaluationHarness
@@ -20,7 +21,7 @@ from llm_ablater.study import ExistingStudy, StudyResult, read_run_state, run_st
 
 def run_ablation(
     config: RunConfig, existing: ExistingStudy = ExistingStudy.resume
-) -> StudyResult[AbliterationParameters]:
+) -> StudyResult[AbliterationParameters] | StudyResult[AraParameters]:
     """Load, probe the run state or reuse a resumed one, and read baselines. Search."""
     transformers.set_seed(config.study.seed)
     system_prompt = config.generation.system_prompt
@@ -38,6 +39,12 @@ def run_ablation(
         match config.method:
             case AbliterationConfig() as settings:
                 method = prepare_abliteration(settings, text, system_prompt, config.study.seed)
+                model = attach_adapters(loaded.network, text, config.quantization, method.lora_rank)
+                return run_study(config, model, method, scorers, state, existing)
+            case AraConfig() as settings:
+                method = prepare_ara(
+                    settings, build_module_io_reader(loaded.network, text), system_prompt, config.study.seed
+                )
                 model = attach_adapters(loaded.network, text, config.quantization, method.lora_rank)
                 return run_study(config, model, method, scorers, state, existing)
             case unknown:

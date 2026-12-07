@@ -25,6 +25,7 @@ from transformers.generation.utils import GenerateDecoderOnlyOutput
 
 from llm_ablater.config import GenerationConfig, ModelConfig
 from llm_ablater.layers import find_layer_paths
+from llm_ablater.method import LayerModuleIO, ModuleIO
 from llm_ablater.probe import RunState
 from llm_ablater.prompts import Prompt
 from llm_ablater.quantization import QuantBackend
@@ -338,6 +339,17 @@ class LoraSite:
         weight = self.quantization.dequantize_weight(self.module.get_base_layer())
         return weight.view(weight.shape[0], -1)
 
+    def read_base_bias(self) -> Tensor | None:
+        base_layer = self.module.get_base_layer()
+        # torch types this as a tensor or module, but no bias means None.
+        match cast(object, base_layer.bias):
+            case None:
+                return None
+            case Tensor() as bias:
+                return bias.detach().to(torch.float32)
+            case other:
+                raise TypeError(f"bias of {type(base_layer).__name__} is {type(other).__name__}, not a tensor")
+
     def write_factors(self, lora_a: Tensor, lora_b: Tensor) -> None:
         adapter_a, adapter_b = self.read_adapters()
         adapter_a.weight.data = lora_a.to(adapter_a.weight.dtype, copy=True)
@@ -411,3 +423,78 @@ def attach_adapters(
     # PEFT fills A from the global RNG.
     adapted.reset_adapters()
     return adapted
+
+
+class ModuleIOReader:
+    """Reads matrix inputs and outputs at the last prompt token, before any edit.
+
+    Ported from Heretic (https://github.com/p-e-w/heretic), Copyright (C) 2025-2026 Philipp Emanuel Weidmann + contributors.
+    """
+
+    def __init__(self, text: TextModel, modules: list[dict[str, list[Module]]]) -> None:
+        self.text = text
+        self.modules = modules
+
+    def collect_module_io(self, prompts: Sequence[Prompt]) -> list[LayerModuleIO]:
+        """Read in batches, joined in prompt order."""
+        joined: list[dict[str, dict[int, list[ModuleIO]]]] = [{} for _ in self.modules]
+        for batch in batched(prompts, self.text.state.batch_size):
+            for layer, batch_layer in zip(joined, self.collect_batch_module_io(batch), strict=True):
+                for component, by_index in batch_layer.items():
+                    for index, module_io in by_index.items():
+                        layer.setdefault(component, {}).setdefault(index, []).append(module_io)
+        # Whether an MoE module runs depends on the prompt, so join only the batches where it ran.
+        return [
+            {
+                component: {
+                    index: ModuleIO(
+                        torch.cat([part.inputs for part in parts]), torch.cat([part.outputs for part in parts])
+                    )
+                    for index, parts in by_index.items()
+                }
+                for component, by_index in layer.items()
+            }
+            for layer in joined
+        ]
+
+    def collect_batch_module_io(self, prompts: Sequence[Prompt]) -> list[LayerModuleIO]:
+        captured: list[LayerModuleIO] = [{} for _ in self.modules]
+
+        def build_hook(
+            layer_index: int, component: str, module_index: int
+        ) -> Callable[[Module, tuple[Tensor, ...], Tensor], None]:
+            def hook(module: Module, inputs: tuple[Tensor, ...], output: Tensor) -> None:
+                by_index = captured[layer_index].setdefault(component, {})
+                if module_index in by_index:
+                    raise ValueError(
+                        f"module {module_index} of {component} in layer {layer_index} ran twice in one step"
+                    )
+                # Shape is (prompt, position, features). Keep the last position.
+                # Copy to CPU. The device map can change on reload.
+                by_index[module_index] = ModuleIO(
+                    inputs[0][:, -1, :].detach().clone().cpu(), output[:, -1, :].detach().clone().cpu()
+                )
+
+            return hook
+
+        handles = [
+            module.register_forward_hook(build_hook(layer_index, component, module_index))
+            for layer_index, layer in enumerate(self.modules)
+            for component, modules in layer.items()
+            for module_index, module in enumerate(modules)
+        ]
+        self.text.chat.generate(prompts, self.text.state.response_prefix, 1, use_cache=False)
+        for handle in handles:
+            handle.remove()
+        return captured
+
+
+def build_module_io_reader(network: PreTrainedModel, text: TextModel) -> ModuleIOReader:
+    """Call before attaching adapters."""
+    return ModuleIOReader(
+        text,
+        [
+            {component: [network.get_submodule(path) for path in group] for component, group in layer.items()}
+            for layer in find_layer_paths(network, network.config.model_type)
+        ],
+    )

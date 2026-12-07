@@ -1,6 +1,7 @@
 """Method interface, after baselines are read."""
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Protocol
 
 import torch
@@ -19,9 +20,25 @@ class EditSite(Protocol):
         """Full precision, shape (out, in)."""
         ...
 
+    def read_base_bias(self) -> Tensor | None:
+        """Full precision, shape (out,). None if there is no bias."""
+        ...
+
     def write_factors(self, lora_a: Tensor, lora_b: Tensor) -> None:
         """Set the edit to `lora_b @ lora_a`."""
         ...
+
+
+@dataclass(frozen=True)
+class ModuleIO:
+    """Matrix input and output at the last prompt token, one row per prompt."""
+
+    inputs: Tensor
+    outputs: Tensor
+
+
+type LayerModuleIO = dict[str, dict[int, ModuleIO]]
+"""The module I/O of one layer, by component and by the index of the matrix in its component."""
 
 
 class EditableModel(Protocol):
