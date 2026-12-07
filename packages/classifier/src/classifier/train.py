@@ -20,8 +20,8 @@ from transformers import (
     TrainingArguments,
 )
 
-from refusal_classifier.config import TrainConfig
-from refusal_classifier.data import load_pairs
+from classifier.config import TrainConfig
+from classifier.data import load_pairs
 
 
 def compute_metrics(prediction: EvalPrediction) -> dict[str, float]:

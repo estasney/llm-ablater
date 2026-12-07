@@ -8,10 +8,10 @@ import yaml
 from pydantic import ValidationError
 from pydantic.json_schema import GenerateJsonSchema
 
-from refusal_classifier.config import TrainConfig
-from refusal_classifier.train import train_classifier
+from classifier.config import TrainConfig
+from classifier.train import train_classifier
 
-app = typer.Typer(name="refusal-classifier", no_args_is_help=True)
+app = typer.Typer(name="classifier", no_args_is_help=True)
 
 
 @app.callback()

@@ -1,8 +1,8 @@
 from pathlib import Path
 
 import pytest
-from refusal_classifier import cli
-from refusal_classifier.config import TrainConfig
+from classifier import cli
+from classifier.config import TrainConfig
 from typer.testing import CliRunner
 
 
@@ -16,7 +16,7 @@ def test_committed_config_schema_matches_the_schema_command() -> None:
 
     output = CliRunner().invoke(cli.app, ["schema"], catch_exceptions=False).output
 
-    assert output == committed, "Expected schemas/train.schema.json to match the output of refusal-classifier schema."
+    assert output == committed, "Expected schemas/train.schema.json to match the output of classifier schema."
 
 
 def test_train_command_trains_the_parsed_config(monkeypatch: pytest.MonkeyPatch) -> None:

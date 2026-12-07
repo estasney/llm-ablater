@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 import yaml
+from classifier.config import HubPairSet, JsonlPairSet, TrainConfig
 from pydantic import ValidationError
-from refusal_classifier.config import HubPairSet, JsonlPairSet, TrainConfig
 
 
 def test_example_parses_as_a_train_config() -> None:

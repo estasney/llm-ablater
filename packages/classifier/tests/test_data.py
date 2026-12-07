@@ -3,8 +3,8 @@ from pathlib import Path
 
 import datasets
 import pytest
-from refusal_classifier.config import HubPairSet, JsonlPairSet
-from refusal_classifier.data import load_pairs
+from classifier.config import HubPairSet, JsonlPairSet
+from classifier.data import load_pairs
 
 
 def write_jsonl(path: Path, rows: list[dict[str, str]]) -> Path:

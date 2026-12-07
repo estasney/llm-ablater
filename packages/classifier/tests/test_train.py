@@ -4,8 +4,8 @@ from pathlib import Path
 import datasets
 import numpy as np
 import pytest
-from refusal_classifier.config import JsonlPairSet, TrainConfig, TrainingConfig
-from refusal_classifier.train import build_training_arguments, compute_metrics, tokenize_pairs, train_classifier
+from classifier.config import JsonlPairSet, TrainConfig, TrainingConfig
+from classifier.train import build_training_arguments, compute_metrics, tokenize_pairs, train_classifier
 from tokenizers import Tokenizer
 from tokenizers.models import WordLevel
 from tokenizers.pre_tokenizers import Whitespace

@@ -1,7 +1,7 @@
 [project]
-name = "refusal-classifier"
+name = "classifier"
 version = "0.0.1"
-description = "Fine-tune a BERT text-pair classifier that labels responses as refusals, for the llm-ablater classifier scorer."
+description = "Fine-tune a BERT text-pair classifier on labeled prompt/response pairs, for the llm-ablater classifier scorer."
 readme = "README.md"
 authors = [{ name = "estasney", email = "estasney@users.noreply.github.com" }]
 license = "AGPL-3.0-or-later"
@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.scripts]
-refusal-classifier = "refusal_classifier.cli:app"
+classifier = "classifier.cli:app"
 
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14.0"]
@@ -28,7 +28,7 @@ build-backend = "uv_build"
 add-bounds = "major"
 
 [tool.uv.build-backend]
-module-name = "refusal_classifier"
+module-name = "classifier"
 
 [tool.pytest]
 minversion = "9.1"
@@ -39,7 +39,7 @@ filterwarnings = ["error"]
 
 [tool.coverage.run]
 branch = true
-source = ["refusal_classifier"]
+source = ["classifier"]
 
 [tool.coverage.report]
 exclude_lines = ['assert_never\(', '^\s*(((async )?def .*?)?\)(\s*->.*?)?:\s*)?\.\.\.\s*(#|$)']

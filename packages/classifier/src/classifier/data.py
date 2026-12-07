@@ -2,7 +2,7 @@ from typing import assert_never
 
 import datasets
 
-from refusal_classifier.config import HubPairSet, JsonlPairSet, PairSet
+from classifier.config import HubPairSet, JsonlPairSet, PairSet
 
 
 def load_pairs(pair_set: PairSet, labels: list[str]) -> datasets.Dataset:
