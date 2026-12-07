@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/estasney/llm-ablater/main/schemas/run.schema.json
+# ARA. Heretic default prompt sets, KL scorer.
+model:
+  id: Qwen/Qwen3-4B-Instruct-2507
+
+method:
+  kind: ara
+  good_prompts:
+    source: hf:mlabonne/harmless_alpaca
+    split: train[:400]
+  bad_prompts:
+    source: hf:mlabonne/harmful_behaviors
+    split: train[:400]
+
+scorers:
+  - kind: kl_divergence
+    prompts:
+      source: hf:mlabonne/harmless_alpaca
+      split: test[:100]

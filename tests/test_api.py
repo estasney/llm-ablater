@@ -11,7 +11,9 @@ from torch.nn import Linear
 
 from llm_ablater import api
 from llm_ablater.config import GenerationConfig, ModelConfig, StudyConfig
+from llm_ablater.method import LayerModuleIO, ModuleIO
 from llm_ablater.methods.abliteration import AbliterationConfig, RowNormalization
+from llm_ablater.methods.ara import AraConfig
 from llm_ablater.model import AdaptedModel, ChatModel, LoraSite, ResidualStreams, TextModel
 from llm_ablater.probe import ProbeConfig, RunState
 from llm_ablater.prompts import JsonlPromptSet, Prompt, TextPromptSet
@@ -201,3 +203,54 @@ def test_resume_reuses_the_stored_run_state(
 
     assert len(probes) == 1, f"Expected one probe, got {probes}."
     assert states == [RunState(batch_size=2, response_prefix="P")] * 2, f"Got {states}."
+
+
+def test_run_prepares_ara_from_module_io_before_adapters(
+    tmp_path: Path, prompt_files: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Arrange: fake loader, one-layer module I/O reader, adapter step with real LoRA.
+    Act: one ARA trial, rank 2.
+    Assert: reader is built before adapters. Adapters have rank 2. Trial is recorded.
+    """
+    good, bad = prompt_files
+    chat = ChatModel(FakeGenerator(), FakeTokenizer(), 3, torch.device("cpu"), ResidualStreams(3, 1))
+    sites = [{"attn.o_proj": [lora_site()]}]
+    steps: list[str] = []
+
+    @dataclass(frozen=True)
+    class FakeReader:
+        def collect_module_io(self, prompts: Sequence[Prompt]) -> list[LayerModuleIO]:
+            return [{"attn.o_proj": {0: ModuleIO(torch.randn(len(prompts), 4), torch.randn(len(prompts), 3))}}]
+
+    def fake_reader(network: None, text: TextModel) -> FakeReader:
+        steps.append("reader")
+        return FakeReader()
+
+    def fake_adapt(network: None, text: TextModel, quantization: NoQuantization, lora_rank: int) -> AdaptedModel:
+        steps.append(f"adapters at rank {lora_rank}")
+        return AdaptedModel(text, sites, lora_rank)
+
+    def fake_load(model: ModelConfig, generation: GenerationConfig, quantization: NoQuantization) -> FakeLoaded:
+        return FakeLoaded(chat)
+
+    monkeypatch.setattr(api, "load_model", fake_load)
+    monkeypatch.setattr(api, "attach_adapters", fake_adapt)
+    monkeypatch.setattr(api, "build_module_io_reader", fake_reader)
+    config = RunConfig(
+        model=ModelConfig(id="owner/model"),
+        generation=GenerationConfig(batch_size=2, response_prefix=""),
+        study=StudyConfig(n_trials=1, n_startup_trials=1, checkpoint_dir=tmp_path),
+        method=AraConfig(
+            good_prompts=TextPromptSet(source=good),
+            bad_prompts=JsonlPromptSet(source=bad),
+            lora_rank=2,
+            n_optimization_steps=1,
+        ),
+        scorers=[KLDivergenceConfig(prompts=TextPromptSet(source=good))],
+    )
+
+    result = api.run_ablation(config)
+
+    assert steps == ["reader", "adapters at rank 2"], f"Got {steps}."
+    assert [trial.number for trial in result.trials] == [0], f"Got {result.trials}."

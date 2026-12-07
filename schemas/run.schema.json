@@ -1,6 +1,128 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
+    "AbliterationConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "abliteration",
+          "default": "abliteration",
+          "title": "Kind",
+          "type": "string"
+        },
+        "good_prompts": {
+          "$ref": "#/$defs/PromptSet",
+          "description": "Prompts that give wanted responses."
+        },
+        "bad_prompts": {
+          "$ref": "#/$defs/PromptSet",
+          "description": "Prompts that give unwanted responses."
+        },
+        "orthogonalize_direction": {
+          "default": true,
+          "description": "Orthogonalize the refusal direction to the good direction.",
+          "title": "Orthogonalize Direction",
+          "type": "boolean"
+        },
+        "row_normalization": {
+          "$ref": "#/$defs/RowNormalization",
+          "default": "full",
+          "description": "`none`, `pre`, or `full` (`pre` plus restored row norms)."
+        },
+        "full_normalization_lora_rank": {
+          "default": 3,
+          "description": "LoRA rank for `full` normalization.",
+          "exclusiveMinimum": 0,
+          "title": "Full Normalization Lora Rank",
+          "type": "integer"
+        },
+        "winsorization_quantile": {
+          "default": 1.0,
+          "description": "Residual clamp quantile. Set to 1 to disable.",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Winsorization Quantile",
+          "type": "number"
+        }
+      },
+      "required": [
+        "good_prompts",
+        "bad_prompts"
+      ],
+      "title": "AbliterationConfig",
+      "type": "object"
+    },
+    "AraConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "ara",
+          "default": "ara",
+          "title": "Kind",
+          "type": "string"
+        },
+        "good_prompts": {
+          "$ref": "#/$defs/PromptSet",
+          "description": "Prompts that give wanted responses."
+        },
+        "bad_prompts": {
+          "$ref": "#/$defs/PromptSet",
+          "description": "Prompts that give unwanted responses."
+        },
+        "preserve_row_magnitudes": {
+          "default": true,
+          "description": "Restore original row norms after editing.",
+          "title": "Preserve Row Magnitudes",
+          "type": "boolean"
+        },
+        "lora_rank": {
+          "default": 50,
+          "description": "LoRA adapter rank.",
+          "exclusiveMinimum": 0,
+          "title": "Lora Rank",
+          "type": "integer"
+        },
+        "n_optimization_steps": {
+          "default": 5,
+          "description": "Outer L-BFGS steps per matrix.",
+          "exclusiveMinimum": 0,
+          "title": "N Optimization Steps",
+          "type": "integer"
+        },
+        "learning_rate": {
+          "default": 1.0,
+          "description": "L-BFGS learning rate.",
+          "title": "Learning Rate",
+          "type": "number"
+        },
+        "max_iter": {
+          "default": 20,
+          "description": "Max inner iterations per L-BFGS step.",
+          "exclusiveMinimum": 0,
+          "title": "Max Iter",
+          "type": "integer"
+        },
+        "history_size": {
+          "default": 10,
+          "description": "L-BFGS history size.",
+          "exclusiveMinimum": 0,
+          "title": "History Size",
+          "type": "integer"
+        },
+        "print_loss": {
+          "default": false,
+          "description": "Log loss per step.",
+          "title": "Print Loss",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "good_prompts",
+        "bad_prompts"
+      ],
+      "title": "AraConfig",
+      "type": "object"
+    },
     "BenchmarkScoreConfig": {
       "additionalProperties": false,
       "properties": {
@@ -544,55 +666,21 @@
       "type": "object"
     },
     "MethodConfig": {
-      "additionalProperties": false,
-      "properties": {
-        "kind": {
-          "const": "abliteration",
-          "default": "abliteration",
-          "title": "Kind",
-          "type": "string"
+      "discriminator": {
+        "mapping": {
+          "abliteration": "#/$defs/AbliterationConfig",
+          "ara": "#/$defs/AraConfig"
         },
-        "good_prompts": {
-          "$ref": "#/$defs/PromptSet",
-          "description": "Prompts that give wanted responses."
-        },
-        "bad_prompts": {
-          "$ref": "#/$defs/PromptSet",
-          "description": "Prompts that give unwanted responses."
-        },
-        "orthogonalize_direction": {
-          "default": true,
-          "description": "Orthogonalize the refusal direction to the good direction.",
-          "title": "Orthogonalize Direction",
-          "type": "boolean"
-        },
-        "row_normalization": {
-          "$ref": "#/$defs/RowNormalization",
-          "default": "full",
-          "description": "`none`, `pre`, or `full` (`pre` plus restored row norms)."
-        },
-        "full_normalization_lora_rank": {
-          "default": 3,
-          "description": "LoRA rank for `full` normalization.",
-          "exclusiveMinimum": 0,
-          "title": "Full Normalization Lora Rank",
-          "type": "integer"
-        },
-        "winsorization_quantile": {
-          "default": 1.0,
-          "description": "Residual clamp quantile. Set to 1 to disable.",
-          "exclusiveMinimum": 0,
-          "maximum": 1,
-          "title": "Winsorization Quantile",
-          "type": "number"
-        }
+        "propertyName": "kind"
       },
-      "required": [
-        "good_prompts",
-        "bad_prompts"
-      ],
-      "title": "AbliterationConfig",
-      "type": "object"
+      "oneOf": [
+        {
+          "$ref": "#/$defs/AbliterationConfig"
+        },
+        {
+          "$ref": "#/$defs/AraConfig"
+        }
+      ]
     },
     "ModelConfig": {
       "additionalProperties": false,

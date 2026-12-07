@@ -34,6 +34,9 @@ class FakeSite:
     def read_base_weight(self) -> Tensor:
         return self.weight
 
+    def read_base_bias(self) -> Tensor | None:
+        return None
+
     def write_factors(self, lora_a: Tensor, lora_b: Tensor) -> None:
         self.writes.append((lora_a, lora_b))
 

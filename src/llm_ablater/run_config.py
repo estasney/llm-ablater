@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from llm_ablater.config import GenerationConfig, ModelConfig, StudyConfig
 from llm_ablater.methods.abliteration import AbliterationConfig
+from llm_ablater.methods.ara import AraConfig
 from llm_ablater.probe import ProbeConfig
 from llm_ablater.quantization import NoQuantization, QuantizationConfig
 from llm_ablater.scorers.benchmark_score import BenchmarkScoreConfig
@@ -13,7 +14,7 @@ from llm_ablater.scorers.keyword_rate import KeywordRateConfig
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig
 from llm_ablater.scorers.response_length import ResponseLengthConfig
 
-type MethodConfig = AbliterationConfig
+type MethodConfig = Annotated[AbliterationConfig | AraConfig, Field(discriminator="kind")]
 type ScorerConfig = Annotated[
     KLDivergenceConfig | KeywordRateConfig | BertClassifierConfig | ResponseLengthConfig | BenchmarkScoreConfig,
     Field(discriminator="kind"),
