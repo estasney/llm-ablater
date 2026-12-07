@@ -103,7 +103,7 @@
     },
     "HubPromptSet": {
       "additionalProperties": false,
-      "description": "Hugging Face dataset. The source is `hf:<owner>/<name>`.",
+      "description": "Hugging Face dataset of form `hf:<owner>/<name>`.",
       "properties": {
         "source": {
           "pattern": "^hf:\\S+$",

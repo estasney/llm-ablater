@@ -14,7 +14,7 @@ class Prompt:
 
 
 class HubPromptSet(BaseModel):
-    """Hugging Face dataset. The source is `hf:<owner>/<name>`."""
+    """Hugging Face dataset of form `hf:<owner>/<name>`."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
