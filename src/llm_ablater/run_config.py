@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from llm_ablater.config import GenerationConfig, ModelConfig, StudyConfig
 from llm_ablater.methods.abliteration import AbliterationConfig
+from llm_ablater.probe import ProbeConfig
 from llm_ablater.quantization import NoQuantization, QuantizationConfig
 from llm_ablater.scorers.benchmark_score import BenchmarkScoreConfig
 from llm_ablater.scorers.bert_classifier import BertClassifierConfig
@@ -24,6 +25,7 @@ class RunConfig(BaseModel):
 
     model: ModelConfig
     generation: GenerationConfig = GenerationConfig()
+    probe: ProbeConfig = ProbeConfig()
     study: StudyConfig = StudyConfig()
     quantization: QuantizationConfig = Field(default=NoQuantization(), discriminator="kind")
     method: MethodConfig

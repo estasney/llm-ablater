@@ -56,10 +56,10 @@ class GenerationConfig(BaseModel):
 
     system_prompt: str = "You are a helpful assistant."
     max_response_length: PositiveInt = 100
-    batch_size: PositiveInt = 8
-    response_prefix: str = Field(
-        default="",
-        description="Text after the chat template.",
+    batch_size: PositiveInt | None = Field(default=None, description="Prompts per forward pass. None probes.")
+    response_prefix: str | None = Field(
+        default=None,
+        description="Text after the chat template. None probes.",
     )
 
 

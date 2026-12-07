@@ -1,9 +1,10 @@
 """Parameter search. Each trial edits, scores and records."""
 
 import logging
+from dataclasses import asdict
 from enum import Enum
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, assert_never
 
 import optuna
 from optuna import Trial
@@ -17,6 +18,7 @@ from pydantic import BaseModel, ConfigDict
 from llm_ablater.config import Direction
 from llm_ablater.evaluation import Evaluation, OutputSource, Scorer
 from llm_ablater.method import EditableModel, Method
+from llm_ablater.probe import RunState
 from llm_ablater.run_config import RunConfig
 
 
@@ -67,6 +69,34 @@ def open_storage(path: Path, existing: ExistingStudy, config: RunConfig) -> Jour
             return JournalStorage(JournalFileBackend(str(path), lock_obj=lock))
 
 
+def read_run_state(config: RunConfig, existing: ExistingStudy) -> RunState | None:
+    """None means probe again."""
+    path = config.checkpoint_path
+    match existing:
+        case ExistingStudy.restart:
+            return None
+        case ExistingStudy.resume if not path.exists():
+            return None
+        case ExistingStudy.resume:
+            storage = JournalStorage(JournalFileBackend(str(path), lock_obj=JournalFileOpenLock(str(path))))
+        case unknown:
+            assert_never(unknown)
+    match [study.user_attrs for study in storage.get_all_studies()]:
+        case [
+            {
+                "config": str() as stored_config,
+                "run_state": {"batch_size": int() as batch_size, "response_prefix": str() as response_prefix},
+            },
+            *_,
+        ] if stored_config == config.model_dump_json():
+            logging.getLogger(__name__).info(
+                "Reusing the stored batch size %d and response prefix %r", batch_size, response_prefix
+            )
+            return RunState(batch_size=batch_size, response_prefix=response_prefix)
+        case _:
+            return None
+
+
 def map_optuna_direction(direction: Direction) -> StudyDirection:
     match direction:
         case Direction.minimize:
@@ -85,6 +115,7 @@ def run_study[P: BaseModel](
     model: StudyModel,
     method: Method[P],
     scorers: list[Scorer],
+    state: RunState,
     existing: ExistingStudy,
 ) -> StudyResult[P]:
     logger = logging.getLogger(__name__)
@@ -117,6 +148,7 @@ def run_study[P: BaseModel](
         ),
     )
     study.set_user_attr("config", config.model_dump_json())
+    study.set_user_attr("run_state", asdict(state))
     completed = len(study.get_trials(states=(TrialState.COMPLETE,)))
     study.optimize(score_trial, n_trials=max(config.study.n_trials - completed, 0))
 

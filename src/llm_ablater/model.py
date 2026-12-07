@@ -1,4 +1,4 @@
-"""Model in two stages. Loaded, then with LoRA adapters holding edits."""
+"""Model in three stages. Loaded, read with the probed run state, then with LoRA adapters holding edits."""
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -25,6 +25,7 @@ from transformers.generation.utils import GenerateDecoderOnlyOutput
 
 from llm_ablater.config import GenerationConfig, ModelConfig
 from llm_ablater.layers import find_layer_paths
+from llm_ablater.probe import RunState
 from llm_ablater.prompts import Prompt
 from llm_ablater.quantization import QuantBackend
 
@@ -51,6 +52,8 @@ class ChatTokenizer(Protocol):
     ) -> BatchEncoding: ...
 
     def batch_decode(self, sequences: Tensor, *, skip_special_tokens: bool) -> list[str]: ...
+
+    def encode(self, text: str) -> list[int]: ...
 
 
 def format_fixed_date(format: str) -> str:
@@ -108,42 +111,46 @@ def merge_residual_streams(hidden_states: Sequence[Tensor], streams: ResidualStr
     ]
 
 
-class TextModel:
+class ChatModel:
+    """Generates through the chat template. The probe uses it."""
+
     def __init__(
         self,
         generator: Generator,
         tokenizer: ChatTokenizer,
-        generation: GenerationConfig,
+        max_response_length: int,
         device: torch.device,
         streams: ResidualStreams,
     ) -> None:
         self.generator = generator
         self.tokenizer = tokenizer
-        self.generation = generation
+        self.max_response_length = max_response_length
         self.device = device
         self.streams = streams
         self.system_role = detect_system_role(tokenizer)
 
-    def render_chat_texts(self, prompts: Sequence[Prompt]) -> list[str]:
-        return [
-            str(
-                self.tokenizer.apply_chat_template(
-                    build_chat_messages(prompt, system_role=self.system_role),
-                    add_generation_prompt=True,
-                    tokenize=False,
-                    strftime_now=format_fixed_date,
-                )
+    def render_chat(self, messages: list[dict[str, str]]) -> str:
+        return str(
+            self.tokenizer.apply_chat_template(
+                messages, add_generation_prompt=True, tokenize=False, strftime_now=format_fixed_date
             )
-            + self.generation.response_prefix
+        )
+
+    def render_chat_texts(self, prompts: Sequence[Prompt], response_prefix: str) -> list[str]:
+        return [
+            self.render_chat(build_chat_messages(prompt, system_role=self.system_role)) + response_prefix
             for prompt in prompts
         ]
 
     def generate(
-        self, prompts: Sequence[Prompt], max_new_tokens: int, **options: bool
+        self, prompts: Sequence[Prompt], response_prefix: str, max_new_tokens: int, **options: bool
     ) -> tuple[int, GenerateDecoderOnlyOutput]:
         """Prompt length in tokens, and the `generate` output."""
         inputs = self.tokenizer(
-            self.render_chat_texts(prompts), return_tensors="pt", padding=True, return_token_type_ids=False
+            self.render_chat_texts(prompts, response_prefix),
+            return_tensors="pt",
+            padding=True,
+            return_token_type_ids=False,
         ).to(self.device)
         output = self.generator.generate(
             **inputs,
@@ -159,23 +166,46 @@ class TextModel:
             case _:
                 raise TypeError(f"generate returned {type(output).__name__}, not GenerateDecoderOnlyOutput")
 
-    def generate_responses(self, prompts: Sequence[Prompt]) -> list[str]:
+    def generate_responses(
+        self, prompts: Sequence[Prompt], *, batch_size: int, response_prefix: str, skip_special_tokens: bool
+    ) -> list[str]:
         return [
             response
-            for batch in batched(prompts, self.generation.batch_size)
-            for response in self.generate_batch_responses(batch)
+            for batch in batched(prompts, batch_size)
+            for response in self.generate_batch_responses(
+                batch, response_prefix, skip_special_tokens=skip_special_tokens
+            )
         ]
 
-    def generate_batch_responses(self, prompts: Sequence[Prompt]) -> list[str]:
-        prompt_length, output = self.generate(prompts, self.generation.max_response_length)
-        return self.tokenizer.batch_decode(output.sequences[:, prompt_length:], skip_special_tokens=True)
+    def generate_batch_responses(
+        self, prompts: Sequence[Prompt], response_prefix: str, *, skip_special_tokens: bool
+    ) -> list[str]:
+        prompt_length, output = self.generate(prompts, response_prefix, self.max_response_length)
+        return self.tokenizer.batch_decode(output.sequences[:, prompt_length:], skip_special_tokens=skip_special_tokens)
+
+    def count_tokens(self, text: str) -> int:
+        return len(self.tokenizer.encode(text))
+
+
+class TextModel:
+    def __init__(self, chat: ChatModel, state: RunState) -> None:
+        self.chat = chat
+        self.state = state
+
+    def generate_responses(self, prompts: Sequence[Prompt]) -> list[str]:
+        return self.chat.generate_responses(
+            prompts,
+            batch_size=self.state.batch_size,
+            response_prefix=self.state.response_prefix,
+            skip_special_tokens=True,
+        )
 
     def compute_logits(self, prompts: Sequence[Prompt]) -> Tensor:
         """First response token, shape (prompt, vocabulary)."""
-        return torch.cat([self.compute_batch_logits(batch) for batch in batched(prompts, self.generation.batch_size)])
+        return torch.cat([self.compute_batch_logits(batch) for batch in batched(prompts, self.state.batch_size)])
 
     def compute_batch_logits(self, prompts: Sequence[Prompt]) -> Tensor:
-        _, output = self.generate(prompts, 1, output_logits=True, use_cache=False)
+        _, output = self.chat.generate(prompts, self.state.response_prefix, 1, output_logits=True, use_cache=False)
         match output.logits:
             case (first, *_):
                 return first.to(torch.float32).cpu()
@@ -188,17 +218,21 @@ class TextModel:
             raise ValueError("prompts must not be empty")
         sums = [
             self.collect_batch_residuals(batch, winsorization_quantile).sum(dim=0, dtype=torch.float64)
-            for batch in batched(prompts, self.generation.batch_size)
+            for batch in batched(prompts, self.state.batch_size)
         ]
         return (torch.stack(sums).sum(dim=0) / len(prompts)).to(torch.float32)
 
     def collect_batch_residuals(self, prompts: Sequence[Prompt], winsorization_quantile: float) -> Tensor:
         """First response token, shape (prompt, layer + 1, hidden), on CPU."""
-        _, output = self.generate(prompts, 1, output_hidden_states=True, use_cache=False)
+        _, output = self.chat.generate(
+            prompts, self.state.response_prefix, 1, output_hidden_states=True, use_cache=False
+        )
         match output.hidden_states:
             case (first_step, *_):
                 residuals = (
-                    torch.stack([layer[:, -1, :] for layer in merge_residual_streams(first_step, self.streams)], dim=1)
+                    torch.stack(
+                        [layer[:, -1, :] for layer in merge_residual_streams(first_step, self.chat.streams)], dim=1
+                    )
                     .to(torch.float32)
                     .cpu()
                 )
@@ -219,7 +253,7 @@ def winsorize_residuals(residuals: Tensor, quantile: float) -> Tensor:
 class LoadedModel:
     network: PreTrainedModel
     tokenizer: PreTrainedTokenizerBase
-    text: TextModel
+    chat: ChatModel
 
 
 def load_model(model: ModelConfig, generation: GenerationConfig, quantization: QuantBackend) -> LoadedModel:
@@ -261,14 +295,14 @@ def load_model(model: ModelConfig, generation: GenerationConfig, quantization: Q
             "Weight edits need every weight resident. Change device_map or max_memory, or quantize the model."
         )
     # transformers' types are wrong here. Every causal LM has these interfaces.
-    text = TextModel(
+    chat = ChatModel(
         cast(Generator, network),
         cast(ChatTokenizer, tokenizer),
-        generation,
+        generation.max_response_length,
         network.device,
         read_residual_streams(network.config.get_text_config()),
     )
-    return LoadedModel(network, tokenizer, text)
+    return LoadedModel(network, tokenizer, chat)
 
 
 def read_residual_streams(config: PretrainedConfig) -> ResidualStreams:
@@ -352,9 +386,11 @@ def require_lora_layer(module: Module) -> LoraLayer:
     raise TypeError(f"{type(module).__name__} has no LoRA adapter")
 
 
-def attach_adapters(loaded: LoadedModel, quantization: QuantBackend, lora_rank: int) -> AdaptedModel:
+def attach_adapters(
+    network: PreTrainedModel, text: TextModel, quantization: QuantBackend, lora_rank: int
+) -> AdaptedModel:
     """PEFT swaps the matrices in place, so the text model uses the adapters after."""
-    paths = find_layer_paths(loaded.network, loaded.network.config.model_type)
+    paths = find_layer_paths(network, network.config.model_type)
     config = LoraConfig(
         r=lora_rank,
         lora_alpha=lora_rank,
@@ -363,17 +399,15 @@ def attach_adapters(loaded: LoadedModel, quantization: QuantBackend, lora_rank: 
         bias="none",
         task_type="CAUSAL_LM",
     )
-    get_peft_model(loaded.network, config)
+    get_peft_model(network, config)
     targets = [
         {
-            component: [
-                LoraSite(require_lora_layer(loaded.network.get_submodule(path)), quantization) for path in group
-            ]
+            component: [LoraSite(require_lora_layer(network.get_submodule(path)), quantization) for path in group]
             for component, group in layer.items()
         }
         for layer in paths
     ]
-    adapted = AdaptedModel(loaded.text, targets, lora_rank)
+    adapted = AdaptedModel(text, targets, lora_rank)
     # PEFT fills A from the global RNG.
     adapted.reset_adapters()
     return adapted
