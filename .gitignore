@@ -11,3 +11,25 @@ build/
 dist/
 htmlcov/
 site/
+
+# Run output
+checkpoints/
+*.jsonl
+!examples/**/*.jsonl
+data/
+classifiers/
+model/
+models/
+outputs/
+runs/
+
+# Weights
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.gguf
+*.ckpt
+
+# Hugging Face cache
+.cache/
