@@ -1,5 +1,4 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/estasney/llm-ablater/main/schemas/run.schema.json
-# Abliteration scored by a refusal classifier and KL divergence, as in Heretic's classifier config.
 model:
   id: Qwen/Qwen3-4B-Instruct-2507
 
