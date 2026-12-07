@@ -10,7 +10,7 @@ from torch.nn import Linear
 from llm_ablater import api
 from llm_ablater.config import GenerationConfig, ModelConfig, StudyConfig
 from llm_ablater.methods.abliteration import AbliterationConfig, RowNormalization
-from llm_ablater.model import AdaptedModel, LoraSite, TextModel
+from llm_ablater.model import AdaptedModel, LoraSite, ResidualStreams, TextModel
 from llm_ablater.prompts import JsonlPromptSet, TextPromptSet
 from llm_ablater.quantization import NoQuantization
 from llm_ablater.run_config import RunConfig
@@ -37,7 +37,9 @@ def test_run_loads_prepares_and_searches(
     Assert: both are recorded with KL. Adapters are zero at the end.
     """
     good, bad = prompt_files
-    text = TextModel(FakeGenerator(), FakeTokenizer(), GenerationConfig(batch_size=2), torch.device("cpu"))
+    text = TextModel(
+        FakeGenerator(), FakeTokenizer(), GenerationConfig(batch_size=2), torch.device("cpu"), ResidualStreams(3, 1)
+    )
     sites = [{"attn.o_proj": [lora_site()], "mlp.down_proj": [lora_site()]} for _ in range(2)]
     ranks: list[int] = []
 
