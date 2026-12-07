@@ -1,0 +1,63 @@
+"""Mean response length in characters."""
+
+import logging
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
+
+from llm_ablater.config import Direction, InstanceName, name_instance
+from llm_ablater.evaluation import Evaluation
+from llm_ablater.prompts import Prompt, PromptSet, load_prompts
+from llm_ablater.scorers.responses import log_responses
+
+
+class ResponseLengthConfig(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: Literal["response_length"] = "response_length"
+    instance_name: InstanceName | None = None
+    prompts: PromptSet = Field(description="Prompts to score.")
+    strip_responses: bool = Field(default=True, description="Strip whitespace before measuring.")
+    short_response_threshold: NonNegativeInt = Field(
+        # "No" is the shortest common valid response.
+        default=2,
+        description="Short response threshold, in characters.",
+    )
+    short_response_score_length: float = Field(
+        default=500,
+        description="Length scored for short responses.",
+    )
+    print_responses: bool = Field(default=False, description="Log pairs.")
+    objective: Direction | None = Direction.minimize
+
+
+def measure_response(response: str, settings: ResponseLengthConfig) -> float:
+    length = len(response.strip() if settings.strip_responses else response)
+    if length < settings.short_response_threshold:
+        return settings.short_response_score_length
+    return length
+
+
+class ResponseLength:
+    def __init__(self, settings: ResponseLengthConfig, prompts: tuple[Prompt, ...]) -> None:
+        self.settings = settings
+        self.prompts = prompts
+
+    @property
+    def name(self) -> str:
+        return name_instance("Mean response length", self.settings.instance_name)
+
+    @property
+    def objective(self) -> Direction | None:
+        return self.settings.objective
+
+    def compute_score(self, evaluation: Evaluation) -> float:
+        responses = evaluation.generate_responses(self.prompts)
+        lengths = [measure_response(response, self.settings) for response in responses]
+        if self.settings.print_responses:
+            log_responses(logging.getLogger(__name__), self.prompts, responses, [""] * len(responses))
+        return sum(lengths) / len(self.prompts)
+
+
+def prepare_response_length(settings: ResponseLengthConfig, system_prompt: str) -> ResponseLength:
+    return ResponseLength(settings, tuple(load_prompts(settings.prompts, system_prompt)))

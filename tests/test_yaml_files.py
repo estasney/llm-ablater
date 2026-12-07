@@ -48,4 +48,4 @@ def test_reading_yaml_file_reports_the_path_of_each_problem(tmp_path: Path) -> N
 
     lines = str(raised.value).splitlines()
     assert lines[0] == f"{path} is not a valid run config:"
-    assert [line.split(":")[0] for line in lines[1:]] == ["  model.colour", "  scorers.0.n_tokens"]
+    assert [line.split(":")[0] for line in lines[1:]] == ["  model.colour", "  scorers.0.kl_divergence.n_tokens"]
