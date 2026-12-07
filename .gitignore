@@ -11,10 +11,7 @@ dist/
 htmlcov/
 site/
 
-# Study checkpoints (config.py default)
 checkpoints/
-# Classifier example data and output (refusal.yaml)
 data/
 classifiers/
-# Export folder (README example)
 model/
