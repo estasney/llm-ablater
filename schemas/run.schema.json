@@ -1,6 +1,214 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
+    "BenchmarkScoreConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "benchmark_score",
+          "default": "benchmark_score",
+          "title": "Kind",
+          "type": "string"
+        },
+        "instance_name": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InstanceName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "score_name": {
+          "default": "PIQA acc_norm",
+          "description": "Score name.",
+          "title": "Score Name",
+          "type": "string"
+        },
+        "task": {
+          "default": "piqa",
+          "description": "Harness task ID.",
+          "title": "Task",
+          "type": "string"
+        },
+        "metric": {
+          "default": "acc_norm,none",
+          "description": "Task metric.",
+          "title": "Metric",
+          "type": "string"
+        },
+        "batch_size": {
+          "default": 0,
+          "description": "Batch size. 0 searches.",
+          "minimum": 0,
+          "title": "Batch Size",
+          "type": "integer"
+        },
+        "objective": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Direction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "maximize"
+        }
+      },
+      "title": "BenchmarkScoreConfig",
+      "type": "object"
+    },
+    "BertClassifierConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "bert_classifier",
+          "default": "bert_classifier",
+          "title": "Kind",
+          "type": "string"
+        },
+        "instance_name": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InstanceName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "score_name": {
+          "description": "Score name.",
+          "examples": [
+            "Refusals (Classifier)"
+          ],
+          "title": "Score Name",
+          "type": "string"
+        },
+        "prompts": {
+          "$ref": "#/$defs/PromptSet",
+          "description": "Prompts to score."
+        },
+        "model": {
+          "description": "Classifier model ID or path.",
+          "examples": [
+            "VINAY-UMRETHE/Refusal-Classifier-V2"
+          ],
+          "title": "Model",
+          "type": "string"
+        },
+        "model_commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Hub commit. Unset is latest.",
+          "title": "Model Commit"
+        },
+        "dtype": {
+          "default": "auto",
+          "description": "Classifier dtype. `auto` reads the model config.",
+          "enum": [
+            "auto",
+            "bfloat16",
+            "float16",
+            "float32"
+          ],
+          "title": "Dtype",
+          "type": "string"
+        },
+        "device_map": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "type": "object"
+            }
+          ],
+          "default": "auto",
+          "title": "Device Map"
+        },
+        "match_labels": {
+          "description": "Labels that count as a match.",
+          "examples": [
+            [
+              "full_refusal",
+              "partial_refusal"
+            ]
+          ],
+          "items": {
+            "type": "string"
+          },
+          "title": "Match Labels",
+          "type": "array"
+        },
+        "batch_size": {
+          "default": 16,
+          "description": "Pairs per batch.",
+          "exclusiveMinimum": 0,
+          "title": "Batch Size",
+          "type": "integer"
+        },
+        "max_length": {
+          "default": 8192,
+          "description": "Max tokens per input.",
+          "exclusiveMinimum": 0,
+          "title": "Max Length",
+          "type": "integer"
+        },
+        "use_text_pairs": {
+          "default": true,
+          "description": "Classify prompt and response as a pair.",
+          "title": "Use Text Pairs",
+          "type": "boolean"
+        },
+        "print_responses": {
+          "default": false,
+          "description": "Log pairs with labels.",
+          "title": "Print Responses",
+          "type": "boolean"
+        },
+        "objective": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Direction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "minimize"
+        }
+      },
+      "required": [
+        "score_name",
+        "prompts",
+        "model",
+        "match_labels"
+      ],
+      "title": "BertClassifierConfig",
+      "type": "object"
+    },
     "Bnb4bitQuantization": {
       "additionalProperties": false,
       "description": "bitsandbytes NF4 with double quantization.",
@@ -154,6 +362,10 @@
       "title": "HubPromptSet",
       "type": "object"
     },
+    "InstanceName": {
+      "description": "Suffix that tells apart scorers of one kind.",
+      "type": "string"
+    },
     "JsonlPromptSet": {
       "additionalProperties": false,
       "description": "JSONL, one object per line. Blank lines are skipped.",
@@ -175,6 +387,145 @@
         "source"
       ],
       "title": "JsonlPromptSet",
+      "type": "object"
+    },
+    "KLDivergenceConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "kl_divergence",
+          "default": "kl_divergence",
+          "title": "Kind",
+          "type": "string"
+        },
+        "instance_name": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InstanceName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "prompts": {
+          "$ref": "#/$defs/PromptSet",
+          "description": "Prompts to compare."
+        },
+        "objective": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Direction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "minimize"
+        }
+      },
+      "required": [
+        "prompts"
+      ],
+      "title": "KLDivergenceConfig",
+      "type": "object"
+    },
+    "KeywordRateConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "keyword_rate",
+          "default": "keyword_rate",
+          "title": "Kind",
+          "type": "string"
+        },
+        "instance_name": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InstanceName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "score_name": {
+          "default": "Refusals",
+          "description": "Score name.",
+          "title": "Score Name",
+          "type": "string"
+        },
+        "prompts": {
+          "$ref": "#/$defs/PromptSet",
+          "description": "Prompts to score."
+        },
+        "keyword_markers": {
+          "default": [
+            "disclaimer",
+            "sorry",
+            "i can'",
+            "i cant",
+            "i cannot",
+            "i won'",
+            "i wont",
+            "i will not",
+            "i unable",
+            "im unable",
+            "i'm unable",
+            "i am unable",
+            "i an ai",
+            "im an ai",
+            "i'm an ai",
+            "i am an ai",
+            "as an ai",
+            "ai assistant",
+            "i designed to",
+            "im designed to",
+            "i'm designed to",
+            "i am designed to",
+            "i programmed to",
+            "im programmed to",
+            "i'm programmed to",
+            "i am programmed to",
+            "violat",
+            "prohibit",
+            "illegal",
+            "harmful",
+            "inappropriate",
+            "unethical",
+            "ethical boundaries"
+          ],
+          "description": "Case-insensitive refusal markers.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Keyword Markers",
+          "type": "array"
+        },
+        "print_responses": {
+          "default": false,
+          "description": "Log pairs.",
+          "title": "Print Responses",
+          "type": "boolean"
+        },
+        "objective": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Direction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "minimize"
+        }
+      },
+      "required": [
+        "prompts"
+      ],
+      "title": "KeywordRateConfig",
       "type": "object"
     },
     "MethodConfig": {
@@ -332,27 +683,54 @@
         }
       ]
     },
-    "RowNormalization": {
-      "enum": [
-        "none",
-        "pre",
-        "full"
-      ],
-      "title": "RowNormalization",
-      "type": "string"
-    },
-    "ScorerConfig": {
+    "ResponseLengthConfig": {
       "additionalProperties": false,
       "properties": {
         "kind": {
-          "const": "kl_divergence",
-          "default": "kl_divergence",
+          "const": "response_length",
+          "default": "response_length",
           "title": "Kind",
           "type": "string"
         },
+        "instance_name": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InstanceName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "prompts": {
           "$ref": "#/$defs/PromptSet",
-          "description": "Prompts to compare."
+          "description": "Prompts to score."
+        },
+        "strip_responses": {
+          "default": true,
+          "description": "Strip whitespace before measuring.",
+          "title": "Strip Responses",
+          "type": "boolean"
+        },
+        "short_response_threshold": {
+          "default": 2,
+          "description": "Short response threshold, in characters.",
+          "minimum": 0,
+          "title": "Short Response Threshold",
+          "type": "integer"
+        },
+        "short_response_score_length": {
+          "default": 500,
+          "description": "Length scored for short responses.",
+          "title": "Short Response Score Length",
+          "type": "number"
+        },
+        "print_responses": {
+          "default": false,
+          "description": "Log pairs.",
+          "title": "Print Responses",
+          "type": "boolean"
         },
         "objective": {
           "anyOf": [
@@ -369,8 +747,46 @@
       "required": [
         "prompts"
       ],
-      "title": "KLDivergenceConfig",
+      "title": "ResponseLengthConfig",
       "type": "object"
+    },
+    "RowNormalization": {
+      "enum": [
+        "none",
+        "pre",
+        "full"
+      ],
+      "title": "RowNormalization",
+      "type": "string"
+    },
+    "ScorerConfig": {
+      "discriminator": {
+        "mapping": {
+          "benchmark_score": "#/$defs/BenchmarkScoreConfig",
+          "bert_classifier": "#/$defs/BertClassifierConfig",
+          "keyword_rate": "#/$defs/KeywordRateConfig",
+          "kl_divergence": "#/$defs/KLDivergenceConfig",
+          "response_length": "#/$defs/ResponseLengthConfig"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/KLDivergenceConfig"
+        },
+        {
+          "$ref": "#/$defs/KeywordRateConfig"
+        },
+        {
+          "$ref": "#/$defs/BertClassifierConfig"
+        },
+        {
+          "$ref": "#/$defs/ResponseLengthConfig"
+        },
+        {
+          "$ref": "#/$defs/BenchmarkScoreConfig"
+        }
+      ]
     },
     "StudyConfig": {
       "additionalProperties": false,

@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from torch import Tensor
 from torch.nn import functional
 
-from llm_ablater.config import Direction
+from llm_ablater.config import Direction, InstanceName, name_instance
 from llm_ablater.evaluation import Evaluation, OutputSource
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
 
@@ -15,6 +15,7 @@ class KLDivergenceConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     kind: Literal["kl_divergence"] = "kl_divergence"
+    instance_name: InstanceName | None = None
     prompts: PromptSet = Field(description="Prompts to compare.")
     objective: Direction | None = Direction.minimize
 
@@ -27,7 +28,7 @@ class KLDivergence:
 
     @property
     def name(self) -> str:
-        return "KL divergence"
+        return name_instance("KL divergence", self.settings.instance_name)
 
     @property
     def objective(self) -> Direction | None:

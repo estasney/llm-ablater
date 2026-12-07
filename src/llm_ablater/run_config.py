@@ -1,15 +1,22 @@
 from pathlib import Path
-from typing import Self
+from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from llm_ablater.config import GenerationConfig, ModelConfig, StudyConfig
 from llm_ablater.methods.abliteration import AbliterationConfig
 from llm_ablater.quantization import NoQuantization, QuantizationConfig
+from llm_ablater.scorers.benchmark_score import BenchmarkScoreConfig
+from llm_ablater.scorers.bert_classifier import BertClassifierConfig
+from llm_ablater.scorers.keyword_rate import KeywordRateConfig
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig
+from llm_ablater.scorers.response_length import ResponseLengthConfig
 
 type MethodConfig = AbliterationConfig
-type ScorerConfig = KLDivergenceConfig
+type ScorerConfig = Annotated[
+    KLDivergenceConfig | KeywordRateConfig | BertClassifierConfig | ResponseLengthConfig | BenchmarkScoreConfig,
+    Field(discriminator="kind"),
+]
 
 
 class RunConfig(BaseModel):
@@ -27,6 +34,14 @@ class RunConfig(BaseModel):
         """Characters other than letters, digits, `_` and `-` become `--`."""
         name = "".join(character if character.isalnum() or character in "_-" else "--" for character in self.model.id)
         return self.study.checkpoint_dir / f"{name}.jsonl"
+
+    @model_validator(mode="after")
+    def require_unique_instances(self) -> Self:
+        keys = [(scorer.kind, scorer.instance_name) for scorer in self.scorers]
+        duplicates = sorted({key for key in keys if keys.count(key) > 1}, key=str)
+        if duplicates:
+            raise ValueError(f"duplicate scorer instances {duplicates}. Give each one a unique instance_name.")
+        return self
 
     @model_validator(mode="after")
     def require_objective(self) -> Self:

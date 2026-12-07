@@ -218,6 +218,7 @@ def winsorize_residuals(residuals: Tensor, quantile: float) -> Tensor:
 @dataclass(frozen=True)
 class LoadedModel:
     network: PreTrainedModel
+    tokenizer: PreTrainedTokenizerBase
     text: TextModel
 
 
@@ -267,7 +268,7 @@ def load_model(model: ModelConfig, generation: GenerationConfig, quantization: Q
         network.device,
         read_residual_streams(network.config.get_text_config()),
     )
-    return LoadedModel(network, text)
+    return LoadedModel(network, tokenizer, text)
 
 
 def read_residual_streams(config: PretrainedConfig) -> ResidualStreams:

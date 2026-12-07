@@ -1,13 +1,37 @@
 from enum import Enum
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt
 
 
 class Direction(Enum):
     minimize = "minimize"
     maximize = "maximize"
+
+
+def check_instance_name(value: str) -> str:
+    if not value.strip():
+        raise ValueError("cannot be empty or whitespace")
+    if "." in value:
+        raise ValueError("'.' is not allowed")
+    if any(character.isspace() for character in value):
+        raise ValueError("whitespace is not allowed")
+    return value
+
+
+type InstanceName = Annotated[
+    str,
+    AfterValidator(check_instance_name),
+    Field(description="Suffix that tells apart scorers of one kind."),
+]
+
+
+def name_instance(score_name: str, instance_name: str | None) -> str:
+    """Adds the instance name if set."""
+    if instance_name is None:
+        return score_name
+    return f"{score_name} - {instance_name}"
 
 
 class ModelConfig(BaseModel):
