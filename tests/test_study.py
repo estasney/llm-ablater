@@ -35,7 +35,7 @@ class ShiftedOutputs:
 
 @dataclass
 class ShiftModel:
-    """A model whose only state is one number that the method sets and reset clears."""
+    """State is one number. The method sets it, reset clears it."""
 
     state: ShiftedOutputs
 
@@ -83,7 +83,7 @@ class ShiftMethod:
 
 
 class DistanceScorer:
-    """Scores the distance of the shift from 0.3, so lower is better."""
+    """Distance of the shift from 0.3. Lower is better."""
 
     @property
     def name(self) -> str:
@@ -111,7 +111,7 @@ class ReportedScorer:
 
 
 def config(checkpoints: Path, n_trials: int, objective: Direction | None = Direction.minimize) -> RunConfig:
-    """A run config whose prompt files are never read: the study gets its model, method and scorers directly."""
+    """Prompt files never read. Study gets model, method, scorers direct."""
     prompts = TextPromptSet(source=Path("prompts.txt"))
     return RunConfig(
         model=ModelConfig(id="owner/model"),
@@ -133,9 +133,9 @@ def study(checkpoints: Path, n_trials: int, existing: ExistingStudy = ExistingSt
 
 def test_study_records_each_trial_with_its_parameters_and_scores(tmp_path: Path) -> None:
     """
-    Arrange: a fake model, method and two scorers, one of them only reported.
-    Act: run three trials.
-    Assert: three trials are recorded, each with parameters of the method type and both scores.
+    Arrange: fake model, method, two scorers, one report only.
+    Act: three trials.
+    Assert: three recorded, each with method parameters and both scores.
     """
     model = ShiftModel(ShiftedOutputs())
 
@@ -157,9 +157,9 @@ def test_study_records_each_trial_with_its_parameters_and_scores(tmp_path: Path)
 
 def test_resume_runs_only_the_missing_trials(tmp_path: Path) -> None:
     """
-    Arrange: a checkpoint with two trials.
-    Act: resume with the same config, which asks for two trials.
-    Assert: no new trial runs, and the recorded trials come back.
+    Arrange: checkpoint, two trials.
+    Act: resume with the same two-trial config.
+    Assert: no new trial. Recorded trials return.
     """
     first = study(tmp_path, 2)
 
@@ -170,9 +170,9 @@ def test_resume_runs_only_the_missing_trials(tmp_path: Path) -> None:
 
 def test_resume_with_another_config_fails_and_restart_replaces_the_study(tmp_path: Path) -> None:
     """
-    Arrange: a checkpoint with one trial.
-    Act: resume with a config of two trials, then restart with it.
-    Assert: the resume fails on the different config, and the restart records two new trials.
+    Arrange: checkpoint, one trial.
+    Act: resume with two-trial config, then restart.
+    Assert: resume fails, config differs. Restart records two.
     """
     study(tmp_path, 1)
 
@@ -185,9 +185,9 @@ def test_resume_with_another_config_fails_and_restart_replaces_the_study(tmp_pat
 
 def test_config_needs_an_objective() -> None:
     """
-    Arrange: a scorer that is only reported.
-    Act: build a run config with it as the only scorer.
-    Assert: validation fails.
+    Arrange: report-only scorer.
+    Act: run config with only it.
+    Assert: fails.
     """
     with pytest.raises(ValidationError, match="objective"):
         config(Path("checkpoints"), 1, objective=None)
@@ -195,9 +195,9 @@ def test_config_needs_an_objective() -> None:
 
 def test_shift_model_is_a_study_model() -> None:
     """
-    Arrange: the fake model.
-    Act: use it where the study expects its model type.
-    Assert: it has no layers and no components.
+    Arrange: fake model.
+    Act: use as study model type.
+    Assert: no layers, no components.
     """
     model: StudyModel = ShiftModel(ShiftedOutputs())
 

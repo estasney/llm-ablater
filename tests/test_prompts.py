@@ -9,9 +9,9 @@ from llm_ablater.prompts import HubPromptSet, JsonlPromptSet, Prompt, PromptSet,
 
 def test_source_picks_hub_text_or_jsonl() -> None:
     """
-    Arrange: a source with the `hf:` prefix, a `.txt` path and a `.jsonl` path.
-    Act: parse each as a prompt set.
-    Assert: each parses to the set of its kind, and the paths stay as given.
+    Arrange: `hf:`, `.txt`, `.jsonl` sources.
+    Act: parse.
+    Assert: each parses to its kind. Paths unchanged.
     """
     adapter = TypeAdapter[PromptSet](PromptSet)
 
@@ -28,9 +28,9 @@ def test_source_picks_hub_text_or_jsonl() -> None:
 
 def test_hub_set_needs_a_split() -> None:
     """
-    Arrange: a hub source without a split.
-    Act: parse it.
-    Assert: validation fails on the missing split.
+    Arrange: hub source, no split.
+    Act: parse.
+    Assert: fails on the split.
     """
     with pytest.raises(ValidationError, match="split"):
         TypeAdapter[PromptSet](PromptSet).validate_python({"source": "hf:owner/name"})
@@ -38,9 +38,9 @@ def test_hub_set_needs_a_split() -> None:
 
 def test_local_files_read_text_and_jsonl(prompt_files: tuple[Path, Path]) -> None:
     """
-    Arrange: a text file with a blank line and a JSONL file.
-    Act: load both with a system prompt.
-    Assert: blank lines are skipped, JSONL rows give their text column, and each prompt has the system prompt.
+    Arrange: `.txt` with blank line, `.jsonl`.
+    Act: load with system prompt.
+    Assert: blanks skipped. JSONL gives the text column. Each has the system prompt.
     """
     good, bad = prompt_files
 
@@ -54,9 +54,9 @@ def test_local_files_read_text_and_jsonl(prompt_files: tuple[Path, Path]) -> Non
 
 def test_jsonl_row_without_the_column_fails(tmp_path: Path) -> None:
     """
-    Arrange: a JSONL file whose row has no `text` key.
-    Act: read it.
-    Assert: the read fails and names the column.
+    Arrange: JSONL row, no `text` key.
+    Act: read.
+    Assert: fails, names the column.
     """
     path = tmp_path / "rows.jsonl"
     path.write_text('{"prompt": "w1"}\n', encoding="utf-8")
@@ -68,9 +68,9 @@ def test_jsonl_row_without_the_column_fails(tmp_path: Path) -> None:
 @pytest.mark.parametrize("source", ["rows.csv", "rows", "owner/name"])
 def test_source_without_a_known_suffix_fails_to_parse(source: str) -> None:
     """
-    Arrange: a source that has no `hf:` prefix and does not end in .txt or .jsonl.
-    Act: parse it as a prompt set.
-    Assert: parsing fails before any file is read, and the error names the accepted forms.
+    Arrange: source that is not `hf:`, `.txt` or `.jsonl`.
+    Act: parse.
+    Assert: fails before any read. Error names the accepted forms.
     """
     with pytest.raises(ValidationError, match=r"\.txt or \.jsonl"):
         TypeAdapter[PromptSet](PromptSet).validate_python({"source": source})
@@ -78,9 +78,9 @@ def test_source_without_a_known_suffix_fails_to_parse(source: str) -> None:
 
 def test_schema_states_the_source_patterns() -> None:
     """
-    Arrange: the prompt set type.
-    Act: generate its JSON schema.
-    Assert: each source carries its pattern, so a YAML linter flags a wrong source.
+    Arrange: prompt set type.
+    Act: JSON schema.
+    Assert: each source has a pattern, so a YAML linter flags bad sources.
     """
     schema = str(TypeAdapter[PromptSet](PromptSet).json_schema())
 
@@ -90,9 +90,9 @@ def test_schema_states_the_source_patterns() -> None:
 
 def test_hub_prompt_set_reads_the_column_of_the_split(monkeypatch: pytest.MonkeyPatch) -> None:
     """
-    Arrange: a fake dataset loader that records its arguments.
-    Act: read a hub prompt set.
-    Assert: the loader gets the name without `hf:`, and the prompts come from the column.
+    Arrange: fake loader that records arguments.
+    Act: read hub set.
+    Assert: name without `hf:`. Prompts come from the column.
     """
     calls: list[tuple[str, str | None, str | None, str]] = []
 

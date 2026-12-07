@@ -32,9 +32,9 @@ def test_run_loads_prepares_and_searches(
     tmp_path: Path, prompt_files: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """
-    Arrange: a fake loader that gives a fake text model, and a fake adapter step with two layers of real LoRA sites.
-    Act: run two trials.
-    Assert: both trials are recorded with a KL score, and the adapters are zero at the end.
+    Arrange: fake loader, fake adapter step, two layers of real LoRA sites.
+    Act: two trials.
+    Assert: both are recorded with KL. Adapters are zero at the end.
     """
     good, bad = prompt_files
     text = TextModel(FakeGenerator(), FakeTokenizer(), GenerationConfig(batch_size=2), torch.device("cpu"))

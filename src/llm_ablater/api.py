@@ -1,4 +1,4 @@
-"""Run a study from a script. The command line and the prompts call these functions too."""
+"""Library entry points. The CLI uses them too."""
 
 from typing import assert_never
 
@@ -16,7 +16,7 @@ from llm_ablater.study import ExistingStudy, StudyResult, run_study
 def run_ablation(
     config: RunConfig, existing: ExistingStudy = ExistingStudy.resume
 ) -> StudyResult[AbliterationParameters]:
-    """Load the model, read what the method and scorers need, and search for the best edits."""
+
     transformers.set_seed(config.study.seed)
     system_prompt = config.generation.system_prompt
     with torch.inference_mode():
@@ -32,7 +32,7 @@ def run_ablation(
 
 
 def prepare_scorer(config: ScorerConfig, model: OutputSource, system_prompt: str) -> Scorer:
-    """Build a scorer and read its baseline. The model must not be modified yet."""
+    """Call before any edit."""
     match config:
         case KLDivergenceConfig():
             return prepare_kl_divergence(config, model, system_prompt)

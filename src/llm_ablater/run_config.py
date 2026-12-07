@@ -1,5 +1,3 @@
-"""The root configuration of a run."""
-
 from pathlib import Path
 from typing import Self
 
@@ -26,7 +24,7 @@ class RunConfig(BaseModel):
 
     @property
     def checkpoint_path(self) -> Path:
-        """The study journal of this model. Characters other than letters, digits, `_` and `-` become `--`."""
+        """Characters other than letters, digits, `_` and `-` become `--`."""
         name = "".join(character if character.isalnum() or character in "_-" else "--" for character in self.model.id)
         return self.study.checkpoint_dir / f"{name}.jsonl"
 

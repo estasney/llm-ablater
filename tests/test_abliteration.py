@@ -58,7 +58,7 @@ class FakeEditable:
 
 @dataclass
 class FakeResiduals:
-    """The good file has 3 prompts with residual mean e0. The bad file has 4 with mean e0 + e1."""
+    """Good: 3 prompts, mean e0. Bad: 4 prompts, mean e0 + e1."""
 
     calls: list[int] = field(default_factory=list)
 
@@ -81,9 +81,9 @@ def config(
 
 def test_directions_are_unit_vectors_orthogonal_to_the_good_mean() -> None:
     """
-    Arrange: random good and bad means for three layers.
-    Act: compute the refusal directions with and without orthogonalization.
-    Assert: all directions have unit norm, and orthogonalized directions have no part along the good mean.
+    Arrange: random good, bad means, three layers.
+    Act: directions with and without orthogonalization.
+    Assert: unit norm. Orthogonalized directions have no good-mean part.
     """
     torch.manual_seed(0)
     good, bad = torch.randn(3, 8), torch.randn(3, 8)
@@ -100,9 +100,9 @@ def test_directions_are_unit_vectors_orthogonal_to_the_good_mean() -> None:
 @pytest.mark.parametrize(("layer", "expected"), [(5, 1.0), (7, 0.6), (9, 0.2), (10, 0.0)])
 def test_weight_falls_linearly_from_the_peak_to_zero_outside(layer: int, expected: float) -> None:
     """
-    Arrange: a peak of 1 at layer 5 that falls to 0.2 at distance 4.
-    Act: read the weight at a layer.
-    Assert: the weight is linear inside the distance and zero outside it.
+    Arrange: peak 1 at layer 5, 0.2 at distance 4.
+    Act: read weight.
+    Assert: linear inside the distance, zero outside.
     """
     distribution = WeightDistribution(max_weight=1.0, max_weight_position=5, min_weight=0.2, min_weight_distance=4)
 
@@ -111,9 +111,9 @@ def test_weight_falls_linearly_from_the_peak_to_zero_outside(layer: int, expecte
 
 def test_plain_edit_removes_the_direction_from_the_outputs() -> None:
     """
-    Arrange: a random weight and a unit direction.
-    Act: compute the edit at weight 1 without row normalization.
-    Assert: the edited weight has no output along the direction.
+    Arrange: random weight, unit direction.
+    Act: edit at weight 1 without normalization.
+    Assert: no output along the direction.
     """
     torch.manual_seed(0)
     original = torch.randn(6, 4)
@@ -126,9 +126,9 @@ def test_plain_edit_removes_the_direction_from_the_outputs() -> None:
 
 def test_pre_normalization_scales_the_edit_by_the_row_norms() -> None:
     """
-    Arrange: a weight with rows of different norms.
-    Act: compute the edit with `pre` normalization.
-    Assert: the edit equals the plain edit of the normalized weight, scaled back by each row norm.
+    Arrange: rows of different norms.
+    Act: `pre` edit.
+    Assert: equals the plain edit of the normalized weight, scaled by row norm.
     """
     torch.manual_seed(0)
     original = torch.randn(6, 4) * torch.arange(1, 7).unsqueeze(1)
@@ -143,9 +143,9 @@ def test_pre_normalization_scales_the_edit_by_the_row_norms() -> None:
 
 def test_full_normalization_keeps_row_norms_at_full_rank() -> None:
     """
-    Arrange: a random weight and a direction, with a rank that holds the whole change.
-    Act: compute the edit with `full` normalization.
-    Assert: the edited rows keep their norms, and the same seed gives the same factors.
+    Arrange: random weight and direction, with a rank that holds the whole change.
+    Act: `full` edit.
+    Assert: row norms are kept. The same seed gives the same factors.
     """
     torch.manual_seed(0)
     original = torch.randn(6, 4)
@@ -169,9 +169,9 @@ def test_rank_depends_on_normalization(
     prompt_files: tuple[Path, Path], normalization: RowNormalization, rank: int
 ) -> None:
     """
-    Arrange: an abliteration for each row normalization.
-    Act: read its adapter rank.
-    Assert: only full normalization needs more than rank 1.
+    Arrange: abliteration per row normalization.
+    Act: read rank.
+    Assert: only `full` needs rank above 1.
     """
     method = Abliteration(config(prompt_files, normalization), torch.zeros(3, 3), seed=0)
 
@@ -181,9 +181,9 @@ def test_rank_depends_on_normalization(
 
 def test_prepare_reads_both_prompt_sets(prompt_files: tuple[Path, Path]) -> None:
     """
-    Arrange: a residual source where bad prompts add e1 to the good mean e0.
-    Act: prepare an abliteration without orthogonalization.
-    Assert: every layer direction is e1, and both prompt sets were read.
+    Arrange: bad mean e0 + e1, good mean e0.
+    Act: prepare without orthogonalization.
+    Assert: every direction is e1. Both sets are read.
     """
     source = FakeResiduals()
     settings = config(prompt_files).model_copy(update={"orthogonalize_direction": False})
@@ -196,9 +196,9 @@ def test_prepare_reads_both_prompt_sets(prompt_files: tuple[Path, Path]) -> None
 
 def test_apply_writes_only_layers_with_weight_and_uses_the_global_direction(prompt_files: tuple[Path, Path]) -> None:
     """
-    Arrange: three layers, a global direction between layer rows, and attention weighted only at layer 1.
-    Act: apply the parameters.
-    Assert: only the layer 1 attention site gets an edit, made with the interpolated direction.
+    Arrange: three layers, global direction between rows, attention weight only at layer 1.
+    Act: apply.
+    Assert: only layer 1 attention is edited, with the interpolated direction.
     """
     directions = functional.normalize(torch.tensor([[1.0, 0.0], [1.0, 0.0], [0.0, 1.0], [0.0, 1.0]]), dim=1)
     model = FakeEditable(
@@ -233,9 +233,9 @@ def test_apply_writes_only_layers_with_weight_and_uses_the_global_direction(prom
 
 def test_suggest_clamps_the_mlp_weight_and_maps_per_layer_scope(prompt_files: tuple[Path, Path]) -> None:
     """
-    Arrange: fixed trial values with a negative MLP peak and the per-layer scope.
-    Act: suggest parameters for a model with eleven layers.
-    Assert: the MLP peak is clamped to 0, the direction index is None, and min_weight is a fraction of the peak.
+    Arrange: fixed trial, negative MLP peak, per-layer scope.
+    Act: suggest for eleven layers.
+    Assert: MLP peak is 0, direction index is None, and min_weight is a fraction of the peak.
     """
     values: dict[str, float | str] = {"direction_scope": "per layer", "direction_index": 6.0}
     for component, peak in (("attn.o_proj", 1.2), ("mlp.down_proj", -0.1)):

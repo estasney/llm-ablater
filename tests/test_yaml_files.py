@@ -10,9 +10,9 @@ from llm_ablater.run_config import RunConfig
 
 def test_reading_yaml_file_reports_invalid_yaml(tmp_path: Path) -> None:
     """
-    Arrange: a config file that is not valid YAML.
-    Act: load it as a run config.
-    Assert: a CommandError names the file and says it is not valid YAML.
+    Arrange: invalid YAML.
+    Act: load.
+    Assert: CommandError names the file and says it is not valid YAML.
     """
     path = tmp_path / "run.yaml"
     path.write_text("model: [unclosed\n", encoding="utf-8")
@@ -23,9 +23,9 @@ def test_reading_yaml_file_reports_invalid_yaml(tmp_path: Path) -> None:
 
 def test_reading_yaml_file_reports_the_path_of_each_problem(tmp_path: Path) -> None:
     """
-    Arrange: a config file with an unknown model field and an unknown scorer field.
-    Act: load it as a run config.
-    Assert: a CommandError lists the dotted path of each problem.
+    Arrange: unknown model field, unknown scorer field.
+    Act: load.
+    Assert: CommandError lists the dotted path of each.
     """
     path = tmp_path / "run.yaml"
     path.write_text(

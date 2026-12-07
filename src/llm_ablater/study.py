@@ -1,4 +1,4 @@
-"""The parameter search: one trial edits the model, scores it, and records the result."""
+"""Parameter search. Each trial edits, scores and records."""
 
 import logging
 from enum import Enum
@@ -24,13 +24,11 @@ class StudyModel(EditableModel, Protocol):
     @property
     def outputs(self) -> OutputSource: ...
 
-    def reset_adapters(self) -> None:
-        """Zero every edit."""
-        ...
+    def reset_adapters(self) -> None: ...
 
 
 class ExistingStudy(Enum):
-    """What to do when the checkpoint already holds a study for this model."""
+    """The checkpoint already holds a study for this model."""
 
     resume = "resume"
     restart = "restart"
