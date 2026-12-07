@@ -1,7 +1,6 @@
 .*
 !.gitignore
 !.gitattributes
-!.dockerignore
 !.github
 
 __pycache__/
@@ -12,24 +11,10 @@ dist/
 htmlcov/
 site/
 
-# Run output
+# Study checkpoints (config.py default)
 checkpoints/
-*.jsonl
-!examples/**/*.jsonl
+# Classifier example data and output (refusal.yaml)
 data/
 classifiers/
+# Export folder (README example)
 model/
-models/
-outputs/
-runs/
-
-# Weights
-*.safetensors
-*.bin
-*.pt
-*.pth
-*.gguf
-*.ckpt
-
-# Hugging Face cache
-.cache/
