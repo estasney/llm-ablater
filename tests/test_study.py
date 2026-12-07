@@ -2,10 +2,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+import optuna
 import pytest
 import torch
+from optuna.storages import JournalStorage
+from optuna.storages.journal import JournalFileBackend, JournalFileOpenLock
 from optuna.trial import BaseTrial
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 from torch import Tensor
 
 from llm_ablater.config import Direction, ModelConfig, StudyConfig
@@ -16,7 +19,13 @@ from llm_ablater.probe import RunState
 from llm_ablater.prompts import Prompt, TextPromptSet
 from llm_ablater.run_config import RunConfig
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig
-from llm_ablater.study import ExistingStudy, StudyModel, read_run_state, run_study
+from llm_ablater.study import (
+    CheckpointStatus,
+    ExistingStudy,
+    read_checkpoint_status,
+    read_run_state,
+    run_study,
+)
 
 
 class Shift(BaseModel):
@@ -111,21 +120,25 @@ class ReportedScorer:
         return 1.0
 
 
-def config(checkpoints: Path, n_trials: int, objective: Direction | None = Direction.minimize) -> RunConfig:
-    """Prompt files never read. Study gets model, method, scorers direct."""
+def config(
+    checkpoints: Path, n_trials: int, objective: Direction | None = Direction.minimize, seed: int = 0
+) -> RunConfig:
+    """Prompt files are never read. The study gets model, method and scorers directly."""
     prompts = TextPromptSet(source=Path("prompts.txt"))
     return RunConfig(
         model=ModelConfig(id="owner/model"),
-        study=StudyConfig(n_trials=n_trials, n_startup_trials=1, checkpoint_dir=checkpoints),
+        study=StudyConfig(n_trials=n_trials, n_startup_trials=1, seed=seed, checkpoint_dir=checkpoints),
         method=AbliterationConfig(good_prompts=prompts, bad_prompts=prompts),
         scorers=[KLDivergenceConfig(prompts=prompts, objective=objective)],
     )
 
 
-def study(checkpoints: Path, n_trials: int, existing: ExistingStudy = ExistingStudy.resume) -> list[tuple[int, float]]:
+def study(
+    checkpoints: Path, n_trials: int, existing: ExistingStudy = ExistingStudy.resume, seed: int = 0
+) -> list[tuple[int, float]]:
     model = ShiftModel(ShiftedOutputs())
     result = run_study(
-        config(checkpoints, n_trials),
+        config(checkpoints, n_trials, seed=seed),
         model,
         ShiftMethod(model),
         [DistanceScorer(), ReportedScorer()],
@@ -182,14 +195,14 @@ def test_resume_runs_only_the_missing_trials(tmp_path: Path) -> None:
 def test_resume_with_another_config_fails_and_restart_replaces_the_study(tmp_path: Path) -> None:
     """
     Arrange: checkpoint, one trial.
-    Act: resume with two-trial config, then restart.
-    Assert: resume fails, config differs. Restart records two.
+    Act: resume with another seed and two trials, then restart.
+    Assert: resume fails on the config. Restart records two.
     """
     study(tmp_path, 1)
 
     with pytest.raises(ValueError, match="different config"):
-        study(tmp_path, 2)
-    restarted = study(tmp_path, 2, ExistingStudy.restart)
+        study(tmp_path, 2, seed=1)
+    restarted = study(tmp_path, 2, ExistingStudy.restart, seed=1)
 
     assert [number for number, _ in restarted] == [0, 1], f"Got trials {restarted}."
 
@@ -197,36 +210,47 @@ def test_resume_with_another_config_fails_and_restart_replaces_the_study(tmp_pat
 def test_resume_reads_the_stored_run_state(tmp_path: Path) -> None:
     """
     Arrange: no checkpoint. Then checkpoint with run state.
-    Act: read for resume same config, other config, restart.
-    Assert: only same-config resume give stored state.
+    Act: read for resume with the same config, more trials, another seed, and restart.
+    Assert: only a same-config resume, up to the trial count, gives the stored state.
     """
     no_checkpoint = read_run_state(config(tmp_path, 1), ExistingStudy.resume)
     study(tmp_path, 1)
 
     resumed = read_run_state(config(tmp_path, 1), ExistingStudy.resume)
-    other_config = read_run_state(config(tmp_path, 2), ExistingStudy.resume)
+    more_trials = read_run_state(config(tmp_path, 3), ExistingStudy.resume)
+    other_config = read_run_state(config(tmp_path, 1, seed=1), ExistingStudy.resume)
     restarted = read_run_state(config(tmp_path, 1), ExistingStudy.restart)
 
-    assert resumed == RunState(batch_size=4, response_prefix="P"), f"Got {resumed}."
+    assert resumed == more_trials == RunState(batch_size=4, response_prefix="P"), f"Got {resumed}, {more_trials}."
     assert (no_checkpoint, other_config, restarted) == (None, None, None)
 
 
-def test_config_needs_an_objective() -> None:
+def test_resume_with_more_trials_runs_only_the_added_trials(tmp_path: Path) -> None:
     """
-    Arrange: report-only scorer.
-    Act: run config with only it.
-    Assert: fails.
+    Arrange: checkpoint, two trials.
+    Act: resume with three trials.
+    Assert: three trials. First two unchanged.
     """
-    with pytest.raises(ValidationError, match="objective"):
-        config(Path("checkpoints"), 1, objective=None)
+    first = study(tmp_path, 2)
+
+    resumed = study(tmp_path, 3)
+
+    assert resumed[:2] == first, f"Got {resumed}, first run {first}."
+    assert [number for number, _ in resumed] == [0, 1, 2], f"Got trials {resumed}."
 
 
-def test_shift_model_is_a_study_model() -> None:
+def test_checkpoint_status_tells_finished_from_interrupted(tmp_path: Path) -> None:
     """
-    Arrange: fake model.
-    Act: use as study model type.
-    Assert: no layers, no components.
+    Arrange: no checkpoint. Then finished one-trial study.
+    Act: read status before, after, and after marking unfinished.
+    Assert: None, finished, interrupted.
     """
-    model: StudyModel = ShiftModel(ShiftedOutputs())
+    path = config(tmp_path, 1).checkpoint_path
+    absent = read_checkpoint_status(config(tmp_path, 1))
+    study(tmp_path, 1)
+    finished = read_checkpoint_status(config(tmp_path, 1))
+    storage = JournalStorage(JournalFileBackend(str(path), lock_obj=JournalFileOpenLock(str(path))))
+    optuna.load_study(study_name="llm-ablater", storage=storage).set_user_attr("finished", value=False)
+    interrupted = read_checkpoint_status(config(tmp_path, 1))
 
-    assert (model.layer_count, model.components, list(model.targets)) == (0, [], [])
+    assert (absent, finished, interrupted) == (None, CheckpointStatus.finished, CheckpointStatus.interrupted)

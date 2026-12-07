@@ -8,7 +8,7 @@ from typing import Protocol, cast
 
 import torch
 from jinja2 import TemplateError
-from peft import LoraConfig, get_peft_model
+from peft import LoraConfig, PeftModel, get_peft_model
 from peft.tuners.lora.layer import LoraLayer
 from torch import Tensor
 from torch.nn import Linear, Module
@@ -85,6 +85,27 @@ def build_chat_messages(prompt: Prompt, *, system_role: bool) -> list[dict[str, 
             return [{"role": "system", "content": system}, {"role": "user", "content": prompt.user}]
         case (False, system):
             return [{"role": "user", "content": f"{system}\n\n{prompt.user}"}]
+
+
+def fold_system_messages(messages: list[dict[str, str]], *, system_role: bool) -> list[dict[str, str]]:
+    """Chat for templates without a system role, as in Heretic.
+
+    Each system message joins the next user message. Empty ones drop. One with no user message after becomes a user message.
+    """
+    if system_role:
+        return messages
+    folded: list[dict[str, str]] = []
+    pending: list[str] = []
+    for message in messages:
+        match message:
+            case {"role": "system", "content": content}:
+                pending.extend([content] if content else [])
+            case {"role": "user", "content": content} if pending:
+                folded.append({**message, "content": "\n\n".join([*pending, content])})
+                pending = []
+            case _:
+                folded.append(message)
+    return folded + ([{"role": "user", "content": "\n\n".join(pending)}] if pending else [])
 
 
 @dataclass(frozen=True)
@@ -184,6 +205,25 @@ class ChatModel:
         prompt_length, output = self.generate(prompts, response_prefix, self.max_response_length)
         return self.tokenizer.batch_decode(output.sequences[:, prompt_length:], skip_special_tokens=skip_special_tokens)
 
+    def stream_reply(self, messages: list[dict[str, str]], streamer: object) -> str:
+        """Next assistant message. `generate` streams it to `streamer`.
+
+        As in Heretic, the model's own generation settings apply, with up to 4096 new tokens.
+        """
+        inputs = self.tokenizer(
+            [self.render_chat(fold_system_messages(messages, system_role=self.system_role))],
+            return_tensors="pt",
+            padding=False,
+            return_token_type_ids=False,
+        ).to(self.device)
+        output = self.generator.generate(**inputs, streamer=streamer, max_new_tokens=4096, return_dict_in_generate=True)
+        match output:
+            case GenerateDecoderOnlyOutput():
+                prompt_length = inputs["input_ids"].shape[1]
+                return self.tokenizer.batch_decode(output.sequences[:, prompt_length:], skip_special_tokens=True)[0]
+            case _:
+                raise TypeError(f"generate returned {type(output).__name__}, not GenerateDecoderOnlyOutput")
+
     def count_tokens(self, text: str) -> int:
         return len(self.tokenizer.encode(text))
 
@@ -257,6 +297,16 @@ class LoadedModel:
     chat: ChatModel
 
 
+def is_vision_model(model: ModelConfig) -> bool:
+    config, _ = PretrainedConfig.get_config_dict(model.id, revision=model.commit, gguf_file=model.gguf_file)
+    return "vision_config" in config
+
+
+def select_auto_class(model: ModelConfig) -> type[AutoModelForCausalLM] | type[AutoModelForImageTextToText]:
+    """Vision-language checkpoints load as the full model, so weight names match."""
+    return AutoModelForImageTextToText if is_vision_model(model) else AutoModelForCausalLM
+
+
 def load_model(model: ModelConfig, generation: GenerationConfig, quantization: QuantBackend) -> LoadedModel:
     # AutoTokenizer.from_pretrained is untyped.
     match cast(object, AutoTokenizer.from_pretrained(model.id, revision=model.commit, gguf_file=model.gguf_file)):
@@ -276,10 +326,7 @@ def load_model(model: ModelConfig, generation: GenerationConfig, quantization: Q
         case name:
             compute_dtype = getattr(torch, name)
             dtype = compute_dtype
-    # Vision-language checkpoints load as the full model, so weight names match.
-    config, _ = PretrainedConfig.get_config_dict(model.id, revision=model.commit, gguf_file=model.gguf_file)
-    auto_class = AutoModelForImageTextToText if "vision_config" in config else AutoModelForCausalLM
-    network = auto_class.from_pretrained(
+    network = select_auto_class(model).from_pretrained(
         model.id,
         revision=model.commit,
         gguf_file=model.gguf_file,
@@ -400,8 +447,11 @@ def require_lora_layer(module: Module) -> LoraLayer:
 
 def attach_adapters(
     network: PreTrainedModel, text: TextModel, quantization: QuantBackend, lora_rank: int
-) -> AdaptedModel:
-    """PEFT swaps the matrices in place, so the text model uses the adapters after."""
+) -> tuple[AdaptedModel, PeftModel]:
+    """PEFT swaps the matrices in place, so the text model uses the adapters after.
+
+    The PEFT model is returned too, for export.
+    """
     paths = find_layer_paths(network, network.config.model_type)
     config = LoraConfig(
         r=lora_rank,
@@ -411,7 +461,7 @@ def attach_adapters(
         bias="none",
         task_type="CAUSAL_LM",
     )
-    get_peft_model(network, config)
+    adapters = get_peft_model(network, config)
     targets = [
         {
             component: [LoraSite(require_lora_layer(network.get_submodule(path)), quantization) for path in group]
@@ -422,7 +472,7 @@ def attach_adapters(
     adapted = AdaptedModel(text, targets, lora_rank)
     # PEFT fills A from the global RNG.
     adapted.reset_adapters()
-    return adapted
+    return adapted, adapters
 
 
 class ModuleIOReader:

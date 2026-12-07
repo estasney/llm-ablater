@@ -8,6 +8,7 @@ from llm_ablater.model import (
     TextModel,
     build_chat_messages,
     detect_system_role,
+    fold_system_messages,
     format_fixed_date,
     merge_residual_streams,
     read_residual_streams,
@@ -258,3 +259,71 @@ def test_stream_count_comes_from_hc_count() -> None:
     assert read_residual_streams(without_streams) == ResidualStreams(8, 1)
     with pytest.raises(ValueError, match="hidden_size"):
         read_residual_streams(PretrainedConfig())
+
+
+@pytest.mark.parametrize(
+    ("system_role", "expected"),
+    [
+        (
+            True,
+            [
+                {"role": "system", "content": "S"},
+                {"role": "user", "content": "U1"},
+                {"role": "assistant", "content": "A"},
+                {"role": "system", "content": ""},
+                {"role": "user", "content": "U2"},
+                {"role": "system", "content": "T"},
+            ],
+        ),
+        (
+            False,
+            [
+                {"role": "user", "content": "S\n\nU1"},
+                {"role": "assistant", "content": "A"},
+                {"role": "user", "content": "U2"},
+                {"role": "user", "content": "T"},
+            ],
+        ),
+    ],
+)
+def test_system_messages_fold_into_the_next_user_message(*, system_role: bool, expected: list[dict[str, str]]) -> None:
+    """
+    Arrange: system message first, empty in middle, one at end.
+    Act: fold, with and without system role.
+    Assert: with role, unchanged. Without, each joins the next user message, empty drops, last becomes user.
+    """
+    messages = [
+        {"role": "system", "content": "S"},
+        {"role": "user", "content": "U1"},
+        {"role": "assistant", "content": "A"},
+        {"role": "system", "content": ""},
+        {"role": "user", "content": "U2"},
+        {"role": "system", "content": "T"},
+    ]
+
+    assert fold_system_messages(messages, system_role=system_role) == expected
+
+
+def test_stream_reply_passes_the_streamer_and_returns_the_new_text() -> None:
+    """
+    Arrange: fake generator that records arguments.
+    Act: reply to one user message.
+    Assert: gets streamer and 4096 new tokens. Reply is only the decoded new tokens.
+    """
+    generator = RecordingGenerator()
+    chat = ChatModel(generator, FakeTokenizer(), 3, torch.device("cpu"), ResidualStreams(3, 1))
+
+    reply = chat.stream_reply([{"role": "user", "content": "hi"}], "streamer")
+
+    assert (generator.options["streamer"], generator.options["max_new_tokens"]) == ("streamer", 4096)
+    assert reply.split()[:3] == ["7", "8", "9"], f"Got {reply!r}."
+
+
+class RecordingGenerator(FakeGenerator):
+    def __init__(self) -> None:
+        super().__init__()
+        self.options: dict[str, object] = {}
+
+    def generate(self, **kwargs: object) -> object:
+        self.options = kwargs
+        return super().generate(**{**kwargs, "max_new_tokens": 3})
