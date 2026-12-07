@@ -2,8 +2,8 @@ import pytest
 import torch
 from transformers import PretrainedConfig
 
-from llm_ablater.config import GenerationConfig
 from llm_ablater.model import (
+    ChatModel,
     ResidualStreams,
     TextModel,
     build_chat_messages,
@@ -13,13 +13,17 @@ from llm_ablater.model import (
     read_residual_streams,
     winsorize_residuals,
 )
+from llm_ablater.probe import RunState
 from llm_ablater.prompts import Prompt
 from tests.fakes import FakeGenerator, FakeTokenizer
 
 
-def text_model(generator: FakeGenerator, **generation: int | str) -> TextModel:
-    settings = GenerationConfig.model_validate({"batch_size": 2, "max_response_length": 3, **generation})
-    return TextModel(generator, FakeTokenizer(), settings, torch.device("cpu"), ResidualStreams(3, 1))
+def chat_model(generator: FakeGenerator) -> ChatModel:
+    return ChatModel(generator, FakeTokenizer(), 3, torch.device("cpu"), ResidualStreams(3, 1))
+
+
+def text_model(generator: FakeGenerator) -> TextModel:
+    return TextModel(chat_model(generator), RunState(batch_size=2, response_prefix=""))
 
 
 def prompts() -> list[Prompt]:
@@ -59,7 +63,7 @@ def test_residual_means_average_the_last_position_over_prompts() -> None:
     Assert: row l = (l + 1) * mean token sum.
     """
     model = text_model(FakeGenerator())
-    sums = [sum(ord(character) for character in text) for text in model.render_chat_texts(prompts())]
+    sums = [sum(ord(character) for character in text) for text in model.chat.render_chat_texts(prompts(), "")]
 
     means = model.compute_residual_means(prompts(), 1.0)
 
@@ -121,9 +125,41 @@ def test_response_prefix_follows_the_chat_template() -> None:
     Act: render.
     Assert: template output, then prefix.
     """
-    rendered = text_model(FakeGenerator(), response_prefix="<think></think>").render_chat_texts(prompts()[:1])
+    rendered = chat_model(FakeGenerator()).render_chat_texts(prompts()[:1], "<think></think>")
 
     assert rendered == ["system:s|user:a|assistant:<think></think>"], f"Got {rendered}."
+
+
+def test_text_model_generates_with_the_run_state_prefix() -> None:
+    """
+    Arrange: run state with prefix. Generator records input.
+    Act: logits.
+    Assert: prefix after chat template.
+    """
+    generator = FakeGenerator()
+    model = TextModel(chat_model(generator), RunState(batch_size=2, response_prefix="P"))
+
+    model.compute_logits(prompts()[:1])
+
+    expected = [ord(character) for character in "system:s|user:a|assistant:P"]
+    assert generator.inputs[-1] == expected, f"Expected the prefix in the input, got {generator.inputs[-1]}."
+
+
+def test_chat_model_keeps_special_tokens_on_request_and_counts_tokens() -> None:
+    """
+    Arrange: token 7 special.
+    Act: generate with skip and keep. Count tokens.
+    Assert: only skip drops 7. One token per character.
+    """
+    model = ChatModel(
+        FakeGenerator(), FakeTokenizer(special_tokens=(7,)), 3, torch.device("cpu"), ResidualStreams(3, 1)
+    )
+
+    kept = model.generate_responses(prompts()[:1], batch_size=1, response_prefix="", skip_special_tokens=False)
+    skipped = model.generate_responses(prompts()[:1], batch_size=1, response_prefix="", skip_special_tokens=True)
+
+    assert (kept, skipped) == (["7 8 9"], ["8 9"]), f"Got {kept} and {skipped}."
+    assert model.count_tokens("abc") == 3
 
 
 @pytest.mark.parametrize(("behavior", "expected"), [("keep", True), ("drop", False), ("reject", False)])
@@ -197,8 +233,10 @@ def test_residual_means_merge_flattened_streams() -> None:
     Act: mean residuals.
     Assert: rows one wide, holding the stream mean.
     """
-    settings = GenerationConfig(batch_size=2)
-    merged = TextModel(FakeGenerator(), FakeTokenizer(), settings, torch.device("cpu"), ResidualStreams(1, 3))
+    merged = TextModel(
+        ChatModel(FakeGenerator(), FakeTokenizer(), 3, torch.device("cpu"), ResidualStreams(1, 3)),
+        RunState(batch_size=2, response_prefix=""),
+    )
     flat = text_model(FakeGenerator())
 
     means = merged.compute_residual_means(prompts(), 1.0)

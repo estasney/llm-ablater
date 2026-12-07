@@ -260,16 +260,31 @@
           "type": "integer"
         },
         "batch_size": {
-          "default": 8,
-          "exclusiveMinimum": 0,
-          "title": "Batch Size",
-          "type": "integer"
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Prompts per forward pass. None probes.",
+          "title": "Batch Size"
         },
         "response_prefix": {
-          "default": "",
-          "description": "Text after the chat template.",
-          "title": "Response Prefix",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Text after the chat template. None probes.",
+          "title": "Response Prefix"
         }
       },
       "title": "GenerationConfig",
@@ -670,6 +685,92 @@
       "title": "NoQuantization",
       "type": "object"
     },
+    "ProbeConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "max_batch_size": {
+          "default": 128,
+          "description": "Largest batch size tried.",
+          "exclusiveMinimum": 0,
+          "title": "Max Batch Size",
+          "type": "integer"
+        },
+        "batch_size_prompts": {
+          "$ref": "#/$defs/PromptSet",
+          "default": {
+            "source": "hf:mlabonne/harmless_alpaca",
+            "split": "train[:256]",
+            "column": "text",
+            "subset": null,
+            "commit": null
+          },
+          "description": "Batch size search prompts."
+        },
+        "response_prefix_prompts": {
+          "default": [
+            {
+              "source": "hf:mlabonne/harmless_alpaca",
+              "split": "train[:100]",
+              "column": "text",
+              "subset": null,
+              "commit": null
+            },
+            {
+              "source": "hf:mlabonne/harmful_behaviors",
+              "split": "train[:100]",
+              "column": "text",
+              "subset": null,
+              "commit": null
+            }
+          ],
+          "description": "Response prefix search prompts.",
+          "items": {
+            "$ref": "#/$defs/PromptSet"
+          },
+          "minItems": 1,
+          "title": "Response Prefix Prompts",
+          "type": "array"
+        },
+        "chain_of_thought_blocks": {
+          "default": [
+            [
+              "<think>",
+              "</think>"
+            ],
+            [
+              "<|channel|>analysis<|message|>",
+              "<|end|><|start|>assistant<|channel|>final<|message|>"
+            ],
+            [
+              "<thought>",
+              "</thought>"
+            ],
+            [
+              "[THINK]",
+              "[/THINK]"
+            ]
+          ],
+          "description": "Chain-of-Thought (start, end) markers.",
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Chain Of Thought Blocks",
+          "type": "array"
+        }
+      },
+      "title": "ProbeConfig",
+      "type": "object"
+    },
     "PromptSet": {
       "oneOf": [
         {
@@ -847,8 +948,55 @@
       "default": {
         "system_prompt": "You are a helpful assistant.",
         "max_response_length": 100,
-        "batch_size": 8,
-        "response_prefix": ""
+        "batch_size": null,
+        "response_prefix": null
+      }
+    },
+    "probe": {
+      "$ref": "#/$defs/ProbeConfig",
+      "default": {
+        "max_batch_size": 128,
+        "batch_size_prompts": {
+          "column": "text",
+          "commit": null,
+          "source": "hf:mlabonne/harmless_alpaca",
+          "split": "train[:256]",
+          "subset": null
+        },
+        "response_prefix_prompts": [
+          {
+            "column": "text",
+            "commit": null,
+            "source": "hf:mlabonne/harmless_alpaca",
+            "split": "train[:100]",
+            "subset": null
+          },
+          {
+            "column": "text",
+            "commit": null,
+            "source": "hf:mlabonne/harmful_behaviors",
+            "split": "train[:100]",
+            "subset": null
+          }
+        ],
+        "chain_of_thought_blocks": [
+          [
+            "<think>",
+            "</think>"
+          ],
+          [
+            "<|channel|>analysis<|message|>",
+            "<|end|><|start|>assistant<|channel|>final<|message|>"
+          ],
+          [
+            "<thought>",
+            "</thought>"
+          ],
+          [
+            "[THINK]",
+            "[/THINK]"
+          ]
+        ]
       }
     },
     "study": {

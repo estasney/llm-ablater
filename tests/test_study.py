@@ -12,10 +12,11 @@ from llm_ablater.config import Direction, ModelConfig, StudyConfig
 from llm_ablater.evaluation import Evaluation, OutputSource
 from llm_ablater.method import EditableModel, EditSite
 from llm_ablater.methods.abliteration import AbliterationConfig
+from llm_ablater.probe import RunState
 from llm_ablater.prompts import Prompt, TextPromptSet
 from llm_ablater.run_config import RunConfig
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig
-from llm_ablater.study import ExistingStudy, StudyModel, run_study
+from llm_ablater.study import ExistingStudy, StudyModel, read_run_state, run_study
 
 
 class Shift(BaseModel):
@@ -124,7 +125,12 @@ def config(checkpoints: Path, n_trials: int, objective: Direction | None = Direc
 def study(checkpoints: Path, n_trials: int, existing: ExistingStudy = ExistingStudy.resume) -> list[tuple[int, float]]:
     model = ShiftModel(ShiftedOutputs())
     result = run_study(
-        config(checkpoints, n_trials), model, ShiftMethod(model), [DistanceScorer(), ReportedScorer()], existing
+        config(checkpoints, n_trials),
+        model,
+        ShiftMethod(model),
+        [DistanceScorer(), ReportedScorer()],
+        RunState(batch_size=4, response_prefix="P"),
+        existing,
     )
     assert result.baseline == {"distance": pytest.approx(0.3), "reported": 1.0}, f"Got baseline {result.baseline}."
     assert model.state.amount == 0.0, "Expected the model reset after the study."
@@ -140,7 +146,12 @@ def test_study_records_each_trial_with_its_parameters_and_scores(tmp_path: Path)
     model = ShiftModel(ShiftedOutputs())
 
     result = run_study(
-        config(tmp_path, 3), model, ShiftMethod(model), [DistanceScorer(), ReportedScorer()], ExistingStudy.resume
+        config(tmp_path, 3),
+        model,
+        ShiftMethod(model),
+        [DistanceScorer(), ReportedScorer()],
+        RunState(batch_size=4, response_prefix="P"),
+        ExistingStudy.resume,
     )
 
     assert [trial.number for trial in result.trials] == [0, 1, 2], f"Got trials {result.trials}."
@@ -181,6 +192,23 @@ def test_resume_with_another_config_fails_and_restart_replaces_the_study(tmp_pat
     restarted = study(tmp_path, 2, ExistingStudy.restart)
 
     assert [number for number, _ in restarted] == [0, 1], f"Got trials {restarted}."
+
+
+def test_resume_reads_the_stored_run_state(tmp_path: Path) -> None:
+    """
+    Arrange: no checkpoint. Then checkpoint with run state.
+    Act: read for resume same config, other config, restart.
+    Assert: only same-config resume give stored state.
+    """
+    no_checkpoint = read_run_state(config(tmp_path, 1), ExistingStudy.resume)
+    study(tmp_path, 1)
+
+    resumed = read_run_state(config(tmp_path, 1), ExistingStudy.resume)
+    other_config = read_run_state(config(tmp_path, 2), ExistingStudy.resume)
+    restarted = read_run_state(config(tmp_path, 1), ExistingStudy.restart)
+
+    assert resumed == RunState(batch_size=4, response_prefix="P"), f"Got {resumed}."
+    assert (no_checkpoint, other_config, restarted) == (None, None, None)
 
 
 def test_config_needs_an_objective() -> None:

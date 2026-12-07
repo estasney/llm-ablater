@@ -13,8 +13,9 @@ from transformers.generation.utils import GenerateDecoderOnlyOutput
 class FakeTokenizer:
     """Chat renders `role:content|`. One token per character."""
 
-    def __init__(self, *, system_role: str = "keep") -> None:
+    def __init__(self, *, system_role: str = "keep", special_tokens: tuple[int, ...] = ()) -> None:
         self.system_role = system_role
+        self.special_tokens = special_tokens
 
     @property
     def pad_token_id(self) -> int | None:
@@ -47,7 +48,15 @@ class FakeTokenizer:
         return BatchEncoding({"input_ids": torch.tensor(rows), "attention_mask": (torch.tensor(rows) > 0).long()})
 
     def batch_decode(self, sequences: Tensor, *, skip_special_tokens: bool) -> list[str]:
-        return [" ".join(str(int(token)) for token in row) for row in sequences]
+        return [
+            " ".join(
+                str(int(token)) for token in row if not (skip_special_tokens and int(token) in self.special_tokens)
+            )
+            for row in sequences
+        ]
+
+    def encode(self, text: str) -> list[int]:
+        return [ord(character) for character in text]
 
 
 class FakeGenerator:
@@ -58,6 +67,7 @@ class FakeGenerator:
         self.hidden = hidden
         self.vocabulary = vocabulary
         self.calls: list[int] = []
+        self.inputs: list[list[int]] = []
 
     def generate(self, **kwargs: object) -> object:
         match kwargs:
@@ -66,6 +76,7 @@ class FakeGenerator:
             case _:
                 raise TypeError(f"unexpected generate arguments {sorted(kwargs)}")
         self.calls.append(input_ids.shape[0])
+        self.inputs.extend([int(token) for token in row if int(token) != 0] for row in input_ids)
         totals = input_ids.sum(dim=1, keepdim=True).to(torch.float32)
         answer = torch.arange(7, 7 + new_tokens).expand(input_ids.shape[0], new_tokens)
         positions = torch.ones(1, input_ids.shape[1], 1)

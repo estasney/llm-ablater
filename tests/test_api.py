@@ -12,7 +12,8 @@ from torch.nn import Linear
 from llm_ablater import api
 from llm_ablater.config import GenerationConfig, ModelConfig, StudyConfig
 from llm_ablater.methods.abliteration import AbliterationConfig, RowNormalization
-from llm_ablater.model import AdaptedModel, LoraSite, ResidualStreams, TextModel
+from llm_ablater.model import AdaptedModel, ChatModel, LoraSite, ResidualStreams, TextModel
+from llm_ablater.probe import ProbeConfig, RunState
 from llm_ablater.prompts import JsonlPromptSet, Prompt, TextPromptSet
 from llm_ablater.quantization import NoQuantization
 from llm_ablater.run_config import RunConfig
@@ -26,7 +27,7 @@ from tests.fakes import FakeGenerator, FakeTokenizer
 
 @dataclass(frozen=True)
 class FakeLoaded:
-    text: TextModel
+    chat: ChatModel
     network: object = None
     tokenizer: object = None
 
@@ -40,28 +41,27 @@ def test_run_loads_prepares_and_searches(
     tmp_path: Path, prompt_files: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """
-    Arrange: fake loader, fake adapter step, two layers of real LoRA sites.
+    Arrange: fake loader and chat model, set batch size and prefix, adapter step with two layers of real LoRA.
     Act: two trials.
     Assert: both are recorded with KL. Adapters are zero at the end.
     """
     good, bad = prompt_files
-    text = TextModel(
-        FakeGenerator(), FakeTokenizer(), GenerationConfig(batch_size=2), torch.device("cpu"), ResidualStreams(3, 1)
-    )
+    chat = ChatModel(FakeGenerator(), FakeTokenizer(), 3, torch.device("cpu"), ResidualStreams(3, 1))
     sites = [{"attn.o_proj": [lora_site()], "mlp.down_proj": [lora_site()]} for _ in range(2)]
     ranks: list[int] = []
 
-    def fake_adapt(loaded: FakeLoaded, quantization: NoQuantization, lora_rank: int) -> AdaptedModel:
+    def fake_adapt(network: None, text: TextModel, quantization: NoQuantization, lora_rank: int) -> AdaptedModel:
         ranks.append(lora_rank)
-        return AdaptedModel(loaded.text, sites, lora_rank)
+        return AdaptedModel(text, sites, lora_rank)
 
     def fake_load(model: ModelConfig, generation: GenerationConfig, quantization: NoQuantization) -> FakeLoaded:
-        return FakeLoaded(text)
+        return FakeLoaded(chat)
 
     monkeypatch.setattr(api, "load_model", fake_load)
     monkeypatch.setattr(api, "attach_adapters", fake_adapt)
     config = RunConfig(
         model=ModelConfig(id="owner/model"),
+        generation=GenerationConfig(batch_size=2, response_prefix=""),
         study=StudyConfig(n_trials=2, n_startup_trials=1, checkpoint_dir=tmp_path),
         method=AbliterationConfig(
             good_prompts=TextPromptSet(source=good),
@@ -89,10 +89,8 @@ def test_run_prepares_every_scorer_kind(
     Assert: a score per scorer. The harness gets the network and tokenizer.
     """
     good, bad = prompt_files
-    text = TextModel(
-        FakeGenerator(), FakeTokenizer(), GenerationConfig(batch_size=2), torch.device("cpu"), ResidualStreams(3, 1)
-    )
-    loaded = FakeLoaded(text, network=object(), tokenizer=object())
+    chat = ChatModel(FakeGenerator(), FakeTokenizer(), 3, torch.device("cpu"), ResidualStreams(3, 1))
+    loaded = FakeLoaded(chat, network=object(), tokenizer=object())
     sites = [{"attn.o_proj": [lora_site()], "mlp.down_proj": [lora_site()]} for _ in range(2)]
     harnesses: list[tuple[object, object]] = []
 
@@ -118,8 +116,8 @@ def test_run_prepares_every_scorer_kind(
     def fake_load(model: ModelConfig, generation: GenerationConfig, quantization: NoQuantization) -> FakeLoaded:
         return loaded
 
-    def fake_adapt(loaded: FakeLoaded, quantization: NoQuantization, lora_rank: int) -> AdaptedModel:
-        return AdaptedModel(loaded.text, sites, lora_rank)
+    def fake_adapt(network: object, text: TextModel, quantization: NoQuantization, lora_rank: int) -> AdaptedModel:
+        return AdaptedModel(text, sites, lora_rank)
 
     monkeypatch.setattr(api, "load_model", fake_load)
     monkeypatch.setattr(api, "attach_adapters", fake_adapt)
@@ -128,6 +126,7 @@ def test_run_prepares_every_scorer_kind(
     prompts = TextPromptSet(source=good)
     config = RunConfig(
         model=ModelConfig(id="owner/model"),
+        generation=GenerationConfig(batch_size=2, response_prefix=""),
         study=StudyConfig(n_trials=1, n_startup_trials=1, checkpoint_dir=tmp_path),
         method=AbliterationConfig(
             good_prompts=prompts, bad_prompts=JsonlPromptSet(source=bad), row_normalization=RowNormalization.none
@@ -156,3 +155,49 @@ def test_run_prepares_every_scorer_kind(
         "Refusals (Classifier)",
     ], f"Got {result.trials[0].scores}."
     assert harnesses[0] == (loaded.network, loaded.tokenizer)
+
+
+def test_resume_reuses_the_stored_run_state(
+    tmp_path: Path, prompt_files: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Arrange: fake loader, adapter step and counting probe. Nothing set.
+    Act: one trial, then resume.
+    Assert: the probe runs once. The resume uses the stored state.
+    """
+    good, bad = prompt_files
+    chat = ChatModel(FakeGenerator(), FakeTokenizer(), 3, torch.device("cpu"), ResidualStreams(3, 1))
+    sites = [{"attn.o_proj": [lora_site()]}]
+    probes: list[str] = []
+    states: list[RunState] = []
+
+    def fake_probe(generation: GenerationConfig, probe: ProbeConfig, model: ChatModel, system_prompt: str) -> RunState:
+        probes.append(system_prompt)
+        return RunState(batch_size=2, response_prefix="P")
+
+    def fake_adapt(network: None, text: TextModel, quantization: NoQuantization, lora_rank: int) -> AdaptedModel:
+        states.append(text.state)
+        return AdaptedModel(text, sites, lora_rank)
+
+    def fake_load(model: ModelConfig, generation: GenerationConfig, quantization: NoQuantization) -> FakeLoaded:
+        return FakeLoaded(chat)
+
+    monkeypatch.setattr(api, "load_model", fake_load)
+    monkeypatch.setattr(api, "attach_adapters", fake_adapt)
+    monkeypatch.setattr(api, "probe_run_state", fake_probe)
+    config = RunConfig(
+        model=ModelConfig(id="owner/model"),
+        study=StudyConfig(n_trials=1, n_startup_trials=1, checkpoint_dir=tmp_path),
+        method=AbliterationConfig(
+            good_prompts=TextPromptSet(source=good),
+            bad_prompts=JsonlPromptSet(source=bad),
+            row_normalization=RowNormalization.none,
+        ),
+        scorers=[KLDivergenceConfig(prompts=TextPromptSet(source=good))],
+    )
+
+    api.run_ablation(config)
+    api.run_ablation(config)
+
+    assert len(probes) == 1, f"Expected one probe, got {probes}."
+    assert states == [RunState(batch_size=2, response_prefix="P")] * 2, f"Got {states}."
