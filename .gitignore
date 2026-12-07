@@ -1,7 +1,6 @@
 .*
 !.gitignore
 !.gitattributes
-!.dockerignore
 !.github
 
 __pycache__/
@@ -11,3 +10,8 @@ build/
 dist/
 htmlcov/
 site/
+
+checkpoints/
+data/
+classifiers/
+model/
