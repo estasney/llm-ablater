@@ -1,4 +1,4 @@
 .PHONY: check
 
 check:
-	uv run ruff format --check && uv run ruff check --ignore-noqa && uv run basedpyright && uv run ast-grep test --skip-snapshot-tests && uv run ast-grep scan && uv run pytest
+	uv run --all-packages ruff format --check && uv run --all-packages ruff check --ignore-noqa && uv run --all-packages basedpyright && uv run --all-packages ast-grep test --skip-snapshot-tests && uv run --all-packages ast-grep scan && uv run --all-packages pytest && uv run --all-packages --directory packages/classifier pytest

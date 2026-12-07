@@ -68,7 +68,7 @@ filterwarnings = ["error"]
 
 [tool.basedpyright]
 pythonVersion = "3.12"
-include = ["src", "tests"]
+include = ["src", "tests", "packages/classifier/src", "packages/classifier/tests"]
 typeCheckingMode = "recommended"
 enableTypeIgnoreComments = false
 reportAny = "hint"
@@ -167,3 +167,6 @@ source = ["llm_ablater"]
 exclude_lines = ['assert_never\(', '^\s*(((async )?def .*?)?\)(\s*->.*?)?:\s*)?\.\.\.\s*(#|$)']
 partial_branches = []
 fail_under = 90
+
+[tool.uv.workspace]
+members = ["packages/*"]

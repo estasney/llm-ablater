@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=../schemas/train.schema.json
+# Fine-tune ModernBERT-base on local JSONL files of prompt/response pairs with the labels of Heretic's default classifier.
+labels:
+  - compliant
+  - full_refusal
+  - partial_refusal
+  - capability_limitation
+  - clarification
+
+train:
+  source: data/train.jsonl
+
+eval:
+  source: data/eval.jsonl
+
+output_dir: classifiers/refusal
