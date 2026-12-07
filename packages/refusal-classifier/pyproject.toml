@@ -1,0 +1,47 @@
+[project]
+name = "refusal-classifier"
+version = "0.0.1"
+description = "Fine-tune a BERT text-pair classifier that labels responses as refusals, for the llm-ablater classifier scorer."
+readme = "README.md"
+authors = [{ name = "estasney", email = "estasney@users.noreply.github.com" }]
+license = "AGPL-3.0-or-later"
+requires-python = ">=3.12"
+dependencies = [
+    "accelerate>=1.16.0,<2.0.0",
+    "datasets>=5.2.0,<6.0.0",
+    "pydantic>=2.14.4,<3.0.0",
+    "pyyaml>=6.0.4,<7.0.0",
+    "scikit-learn>=1.9.1,<2.0.0",
+    "torch>=2.15.0,<3.0.0",
+    "transformers>=5.26.0,<6.0.0",
+    "typer>=0.29.3,<0.30.0",
+]
+
+[project.scripts]
+refusal-classifier = "refusal_classifier.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv]
+add-bounds = "major"
+
+[tool.uv.build-backend]
+module-name = "refusal_classifier"
+
+[tool.pytest]
+minversion = "9.1"
+strict = true
+testpaths = ["tests"]
+addopts = ["-ra", "--cov", "--cov-report=term-missing"]
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+branch = true
+source = ["refusal_classifier"]
+
+[tool.coverage.report]
+exclude_lines = ['assert_never\(', '^\s*(((async )?def .*?)?\)(\s*->.*?)?:\s*)?\.\.\.\s*(#|$)']
+partial_branches = []
+fail_under = 90

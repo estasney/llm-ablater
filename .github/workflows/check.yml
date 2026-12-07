@@ -8,7 +8,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
-    paths: &paths ['src/**', 'tests/**', 'schemas/**', 'pyproject.toml', 'uv.lock', 'Makefile', 'sgconfig.yml', 'rules/**', 'rule-tests/**', '.github/workflows/check.yml']
+    paths: &paths ['src/**', 'tests/**', 'schemas/**', 'packages/**', 'pyproject.toml', 'uv.lock', 'Makefile', 'sgconfig.yml', 'rules/**', 'rule-tests/**', '.github/workflows/check.yml']
   push:
     branches: [main]
     paths: *paths
@@ -38,7 +38,7 @@ jobs:
           prune-cache: false
           cache-python: true
           save-cache: ${{ github.ref == 'refs/heads/main' }}
-      - run: uv sync --locked
+      - run: uv sync --locked --all-packages
       - uses: actions/cache/restore@v5
         with:
           path: .hypothesis

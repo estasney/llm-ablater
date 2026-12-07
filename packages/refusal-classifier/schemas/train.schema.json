@@ -1,0 +1,275 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "HubPairSet": {
+      "additionalProperties": false,
+      "description": "Hugging Face dataset of form `hf:<owner>/<name>`.",
+      "properties": {
+        "source": {
+          "pattern": "^hf:\\S+$",
+          "title": "Source",
+          "type": "string"
+        },
+        "split": {
+          "description": "Split, such as `train[:90%]`.",
+          "title": "Split",
+          "type": "string"
+        },
+        "subset": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Dataset configuration name.",
+          "title": "Subset"
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Dataset commit.",
+          "title": "Commit"
+        },
+        "prompt_column": {
+          "default": "prompt",
+          "title": "Prompt Column",
+          "type": "string"
+        },
+        "response_column": {
+          "default": "response",
+          "title": "Response Column",
+          "type": "string"
+        },
+        "label_column": {
+          "default": "label",
+          "title": "Label Column",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "split"
+      ],
+      "title": "HubPairSet",
+      "type": "object"
+    },
+    "JsonlPairSet": {
+      "additionalProperties": false,
+      "description": "Local `.jsonl` file, one object per line.",
+      "properties": {
+        "source": {
+          "format": "path",
+          "pattern": "\\.jsonl$",
+          "title": "Source",
+          "type": "string"
+        },
+        "prompt_column": {
+          "default": "prompt",
+          "title": "Prompt Column",
+          "type": "string"
+        },
+        "response_column": {
+          "default": "response",
+          "title": "Response Column",
+          "type": "string"
+        },
+        "label_column": {
+          "default": "label",
+          "title": "Label Column",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "JsonlPairSet",
+      "type": "object"
+    },
+    "ModelConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "default": "answerdotai/ModernBERT-base",
+          "description": "Hugging Face model ID or local path.",
+          "title": "Id",
+          "type": "string"
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Hub commit.",
+          "title": "Commit"
+        },
+        "max_length": {
+          "default": 8192,
+          "description": "Max tokens per pair.",
+          "exclusiveMinimum": 0,
+          "title": "Max Length",
+          "type": "integer"
+        }
+      },
+      "title": "ModelConfig",
+      "type": "object"
+    },
+    "PairSet": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HubPairSet"
+        },
+        {
+          "$ref": "#/$defs/JsonlPairSet"
+        }
+      ]
+    },
+    "TrainingConfig": {
+      "additionalProperties": false,
+      "description": "Passed to `transformers.TrainingArguments`, with its defaults.",
+      "properties": {
+        "learning_rate": {
+          "default": 5e-05,
+          "exclusiveMinimum": 0,
+          "title": "Learning Rate",
+          "type": "number"
+        },
+        "num_train_epochs": {
+          "default": 3.0,
+          "exclusiveMinimum": 0,
+          "title": "Num Train Epochs",
+          "type": "number"
+        },
+        "per_device_train_batch_size": {
+          "default": 8,
+          "exclusiveMinimum": 0,
+          "title": "Per Device Train Batch Size",
+          "type": "integer"
+        },
+        "per_device_eval_batch_size": {
+          "default": 8,
+          "exclusiveMinimum": 0,
+          "title": "Per Device Eval Batch Size",
+          "type": "integer"
+        },
+        "gradient_accumulation_steps": {
+          "default": 1,
+          "exclusiveMinimum": 0,
+          "title": "Gradient Accumulation Steps",
+          "type": "integer"
+        },
+        "weight_decay": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Weight Decay",
+          "type": "number"
+        },
+        "warmup_steps": {
+          "default": 0,
+          "description": "Warmup steps, or a fraction below 1.",
+          "minimum": 0,
+          "title": "Warmup Steps",
+          "type": "number"
+        },
+        "lr_scheduler_type": {
+          "default": "linear",
+          "title": "Lr Scheduler Type",
+          "type": "string"
+        },
+        "bf16": {
+          "default": false,
+          "title": "Bf16",
+          "type": "boolean"
+        },
+        "seed": {
+          "default": 42,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "metric_for_best_model": {
+          "default": "f1",
+          "description": "Best checkpoint metric.",
+          "enum": [
+            "accuracy",
+            "f1"
+          ],
+          "title": "Metric For Best Model",
+          "type": "string"
+        }
+      },
+      "title": "TrainingConfig",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "model": {
+      "$ref": "#/$defs/ModelConfig",
+      "default": {
+        "id": "answerdotai/ModernBERT-base",
+        "commit": null,
+        "max_length": 8192
+      }
+    },
+    "labels": {
+      "description": "Label names, in id order.",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 2,
+      "title": "Labels",
+      "type": "array"
+    },
+    "train": {
+      "$ref": "#/$defs/PairSet"
+    },
+    "eval": {
+      "$ref": "#/$defs/PairSet"
+    },
+    "training": {
+      "$ref": "#/$defs/TrainingConfig",
+      "default": {
+        "learning_rate": 5e-05,
+        "num_train_epochs": 3.0,
+        "per_device_train_batch_size": 8,
+        "per_device_eval_batch_size": 8,
+        "gradient_accumulation_steps": 1,
+        "weight_decay": 0.0,
+        "warmup_steps": 0.0,
+        "lr_scheduler_type": "linear",
+        "bf16": false,
+        "seed": 42,
+        "metric_for_best_model": "f1"
+      }
+    },
+    "output_dir": {
+      "description": "Output folder.",
+      "format": "path",
+      "title": "Output Dir",
+      "type": "string"
+    }
+  },
+  "required": [
+    "labels",
+    "train",
+    "eval",
+    "output_dir"
+  ],
+  "title": "TrainConfig",
+  "type": "object"
+}
