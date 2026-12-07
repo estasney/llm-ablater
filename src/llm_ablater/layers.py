@@ -98,11 +98,9 @@ def holds_module(parent: Module, path: str) -> bool:
 def find_layer_paths(network: Module, model_type: str) -> list[LayerPaths]:
     """Each decoder layer, by component."""
     prefix, components = select_layer_layout(model_type)
-    match network.get_submodule(prefix):
-        case ModuleList() as layers:
-            pass
-        case other:
-            raise TypeError(f"{prefix} of {model_type!r} is {type(other).__name__}, not ModuleList")
+    layers = network.get_submodule(prefix)
+    if not isinstance(layers, ModuleList):
+        raise TypeError(f"{prefix} of {model_type!r} is {type(layers).__name__}, not ModuleList")
     paths = [
         {
             component: present

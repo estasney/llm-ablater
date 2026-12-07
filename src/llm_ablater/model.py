@@ -94,7 +94,8 @@ class ResidualStreams:
 def merge_residual_streams(hidden_states: Sequence[Tensor], streams: ResidualStreams) -> list[Tensor]:
     """Average the streams. Output shape is (prompt, position, hidden).
 
-    DeepSeek V4 and GLM 5.3 give streams their own dimension. Qwen4 flattens them into the last. The last hidden state is already merged.
+    A 4-D state has the streams in its own dimension. A state `count` times as wide as the hidden size has them
+    flattened into the last dimension. Other states pass unchanged.
     """
     merged = [state.mean(dim=2) if state.dim() == 4 else state for state in hidden_states]
     if streams.count <= 1:
