@@ -4,7 +4,7 @@ from peft.tuners.lora.layer import Linear as LoraLinear
 from torch.nn import Linear
 
 from llm_ablater.config import GenerationConfig
-from llm_ablater.model import AdaptedModel, LoraSite, TextModel, require_lora_layer
+from llm_ablater.model import AdaptedModel, LoraSite, ResidualStreams, TextModel, require_lora_layer
 from llm_ablater.quantization import NoQuantization
 from tests.fakes import FakeGenerator, FakeTokenizer
 
@@ -50,7 +50,7 @@ def test_adapted_model_lists_components_and_resets_every_site() -> None:
     for layer in sites:
         for group in layer.values():
             group[0].write_factors(torch.ones(1, 4), torch.ones(3, 1))
-    text = TextModel(FakeGenerator(), FakeTokenizer(), GenerationConfig(), torch.device("cpu"))
+    text = TextModel(FakeGenerator(), FakeTokenizer(), GenerationConfig(), torch.device("cpu"), ResidualStreams(3, 1))
     model = AdaptedModel(text, targets=sites, lora_rank=1)
 
     model.reset_adapters()

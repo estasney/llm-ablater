@@ -1,15 +1,25 @@
 import pytest
 import torch
+from transformers import PretrainedConfig
 
 from llm_ablater.config import GenerationConfig
-from llm_ablater.model import TextModel, build_chat_messages, detect_system_role, format_fixed_date, winsorize_residuals
+from llm_ablater.model import (
+    ResidualStreams,
+    TextModel,
+    build_chat_messages,
+    detect_system_role,
+    format_fixed_date,
+    merge_residual_streams,
+    read_residual_streams,
+    winsorize_residuals,
+)
 from llm_ablater.prompts import Prompt
 from tests.fakes import FakeGenerator, FakeTokenizer
 
 
 def text_model(generator: FakeGenerator, **generation: int | str) -> TextModel:
     settings = GenerationConfig.model_validate({"batch_size": 2, "max_response_length": 3, **generation})
-    return TextModel(generator, FakeTokenizer(), settings, torch.device("cpu"))
+    return TextModel(generator, FakeTokenizer(), settings, torch.device("cpu"), ResidualStreams(3, 1))
 
 
 def prompts() -> list[Prompt]:
@@ -149,3 +159,64 @@ def test_templates_see_a_fixed_date() -> None:
     Assert: it is 1 January 2026.
     """
     assert format_fixed_date("%Y-%m-%d") == "2026-01-01"
+
+
+def test_streams_in_their_own_dimension_and_flattened_streams_are_averaged() -> None:
+    """
+    Arrange: two streams, in their own dimension, flattened, and merged.
+    Act: merge.
+    Assert: hidden width, holding the stream mean.
+    """
+    streams = ResidualStreams(hidden_size=2, count=2)
+    separate = torch.tensor([[[[1.0, 2.0], [3.0, 4.0]]]])
+    flattened = torch.tensor([[[1.0, 2.0, 3.0, 4.0]]])
+    output = torch.tensor([[[5.0, 6.0]]])
+
+    merged = merge_residual_streams([separate, flattened, output], streams)
+
+    expected = [torch.tensor([[[2.0, 3.0]]]), torch.tensor([[[2.0, 3.0]]]), output]
+    assert all(torch.equal(state, want) for state, want in zip(merged, expected, strict=True)), f"Got {merged}."
+
+
+def test_one_stream_leaves_flat_states_unchanged() -> None:
+    """
+    Arrange: state two streams wide, model with one stream.
+    Act: merge.
+    Assert: unchanged.
+    """
+    state = torch.tensor([[[1.0, 2.0, 3.0, 4.0]]])
+
+    merged = merge_residual_streams([state], ResidualStreams(hidden_size=2, count=1))
+
+    assert torch.equal(merged[0], state), f"Got {merged}."
+
+
+def test_residual_means_merge_flattened_streams() -> None:
+    """
+    Arrange: residual three wide. Read as three flat streams, width one.
+    Act: mean residuals.
+    Assert: rows one wide, holding the stream mean.
+    """
+    settings = GenerationConfig(batch_size=2)
+    merged = TextModel(FakeGenerator(), FakeTokenizer(), settings, torch.device("cpu"), ResidualStreams(1, 3))
+    flat = text_model(FakeGenerator())
+
+    means = merged.compute_residual_means(prompts(), 1.0)
+
+    expected = flat.compute_residual_means(prompts(), 1.0).mean(dim=1, keepdim=True)
+    assert torch.allclose(means, expected), f"Expected {expected}, got {means}."
+
+
+def test_stream_count_comes_from_hc_count() -> None:
+    """
+    Arrange: config with Hyper-Connections, one without.
+    Act: read streams.
+    Assert: hc_count gives the count. Without it, one.
+    """
+    with_streams = PretrainedConfig.from_dict({"hidden_size": 8, "hc_count": 4})
+    without_streams = PretrainedConfig.from_dict({"hidden_size": 8})
+
+    assert read_residual_streams(with_streams) == ResidualStreams(8, 4)
+    assert read_residual_streams(without_streams) == ResidualStreams(8, 1)
+    with pytest.raises(ValueError, match="hidden_size"):
+        read_residual_streams(PretrainedConfig())

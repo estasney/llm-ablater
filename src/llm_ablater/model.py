@@ -12,7 +12,15 @@ from peft import LoraConfig, get_peft_model
 from peft.tuners.lora.layer import LoraLayer
 from torch import Tensor
 from torch.nn import Linear, Module
-from transformers import AutoModelForCausalLM, AutoTokenizer, BatchEncoding, PreTrainedModel, PreTrainedTokenizerBase
+from transformers import (
+    AutoModelForCausalLM,
+    AutoModelForImageTextToText,
+    AutoTokenizer,
+    BatchEncoding,
+    PretrainedConfig,
+    PreTrainedModel,
+    PreTrainedTokenizerBase,
+)
 from transformers.generation.utils import GenerateDecoderOnlyOutput
 
 from llm_ablater.config import GenerationConfig, ModelConfig
@@ -75,14 +83,45 @@ def build_chat_messages(prompt: Prompt, *, system_role: bool) -> list[dict[str, 
             return [{"role": "user", "content": f"{system}\n\n{prompt.user}"}]
 
 
+@dataclass(frozen=True)
+class ResidualStreams:
+    """Residual width and parallel stream count (Hyper-Connections)."""
+
+    hidden_size: int
+    count: int
+
+
+def merge_residual_streams(hidden_states: Sequence[Tensor], streams: ResidualStreams) -> list[Tensor]:
+    """Average the streams. Output shape is (prompt, position, hidden).
+
+    A 4-D state has the streams in its own dimension. A state `count` times as wide as the hidden size has them
+    flattened into the last dimension. Other states pass unchanged.
+    """
+    merged = [state.mean(dim=2) if state.dim() == 4 else state for state in hidden_states]
+    if streams.count <= 1:
+        return merged
+    return [
+        state.unflatten(-1, (streams.count, streams.hidden_size)).mean(-2)
+        if state.shape[-1] == streams.count * streams.hidden_size
+        else state
+        for state in merged
+    ]
+
+
 class TextModel:
     def __init__(
-        self, generator: Generator, tokenizer: ChatTokenizer, generation: GenerationConfig, device: torch.device
+        self,
+        generator: Generator,
+        tokenizer: ChatTokenizer,
+        generation: GenerationConfig,
+        device: torch.device,
+        streams: ResidualStreams,
     ) -> None:
         self.generator = generator
         self.tokenizer = tokenizer
         self.generation = generation
         self.device = device
+        self.streams = streams
         self.system_role = detect_system_role(tokenizer)
 
     def render_chat_texts(self, prompts: Sequence[Prompt]) -> list[str]:
@@ -158,7 +197,11 @@ class TextModel:
         _, output = self.generate(prompts, 1, output_hidden_states=True, use_cache=False)
         match output.hidden_states:
             case (first_step, *_):
-                residuals = torch.stack([layer[:, -1, :] for layer in first_step], dim=1).to(torch.float32).cpu()
+                residuals = (
+                    torch.stack([layer[:, -1, :] for layer in merge_residual_streams(first_step, self.streams)], dim=1)
+                    .to(torch.float32)
+                    .cpu()
+                )
             case _:
                 raise ValueError("generate returned no hidden states")
         return winsorize_residuals(residuals, winsorization_quantile)
@@ -197,7 +240,10 @@ def load_model(model: ModelConfig, generation: GenerationConfig, quantization: Q
         case name:
             compute_dtype = getattr(torch, name)
             dtype = compute_dtype
-    network = AutoModelForCausalLM.from_pretrained(
+    # Vision-language checkpoints load as the full model, so weight names match.
+    config, _ = PretrainedConfig.get_config_dict(model.id, revision=model.commit, gguf_file=model.gguf_file)
+    auto_class = AutoModelForImageTextToText if "vision_config" in config else AutoModelForCausalLM
+    network = auto_class.from_pretrained(
         model.id,
         revision=model.commit,
         gguf_file=model.gguf_file,
@@ -214,8 +260,24 @@ def load_model(model: ModelConfig, generation: GenerationConfig, quantization: Q
             "Weight edits need every weight resident. Change device_map or max_memory, or quantize the model."
         )
     # transformers' types are wrong here. Every causal LM has these interfaces.
-    text = TextModel(cast(Generator, network), cast(ChatTokenizer, tokenizer), generation, network.device)
+    text = TextModel(
+        cast(Generator, network),
+        cast(ChatTokenizer, tokenizer),
+        generation,
+        network.device,
+        read_residual_streams(network.config.get_text_config()),
+    )
     return LoadedModel(network, text)
+
+
+def read_residual_streams(config: PretrainedConfig) -> ResidualStreams:
+    match config.to_dict():
+        case {"hidden_size": int() as hidden_size, "hc_count": int() as count}:
+            return ResidualStreams(hidden_size, count)
+        case {"hidden_size": int() as hidden_size}:
+            return ResidualStreams(hidden_size, 1)
+        case _:
+            raise ValueError(f"{config.model_type} config has no hidden_size")
 
 
 class LoraSite:
