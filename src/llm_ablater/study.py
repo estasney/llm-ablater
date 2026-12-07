@@ -36,6 +36,33 @@ class ExistingStudy(Enum):
     restart = "restart"
 
 
+class CheckpointStatus(Enum):
+    """Checkpoint states, as Heretic tells them apart."""
+
+    finished = "finished"
+    interrupted = "interrupted"
+
+
+def dump_resumable_config(config: RunConfig) -> str:
+    """A resume must match this. The trial count may grow."""
+    return config.model_dump_json(exclude={"study": {"n_trials"}})
+
+
+def read_checkpoint_status(config: RunConfig) -> CheckpointStatus | None:
+    """None if there is no study."""
+    path = config.checkpoint_path
+    if not path.exists():
+        return None
+    storage = JournalStorage(JournalFileBackend(str(path), lock_obj=JournalFileOpenLock(str(path))))
+    match [study.user_attrs for study in storage.get_all_studies()]:
+        case []:
+            return None
+        case [{"finished": True}, *_]:
+            return CheckpointStatus.finished
+        case _:
+            return CheckpointStatus.interrupted
+
+
 class TrialRecord[P: BaseModel](BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -61,7 +88,7 @@ def open_storage(path: Path, existing: ExistingStudy, config: RunConfig) -> Jour
         return storage
     match existing:
         case ExistingStudy.resume:
-            if studies[0].user_attrs["config"] != config.model_dump_json():
+            if studies[0].user_attrs["config"] != dump_resumable_config(config):
                 raise ValueError(f"{path} holds a study with a different config. Restart it, or use its config.")
             return storage
         case ExistingStudy.restart:
@@ -88,7 +115,7 @@ def read_run_state(config: RunConfig, existing: ExistingStudy) -> RunState | Non
                 "run_state": {"batch_size": int() as batch_size, "response_prefix": str() as response_prefix},
             },
             *_,
-        ] if stored_config == config.model_dump_json():
+        ] if stored_config == dump_resumable_config(config):
             logging.getLogger(__name__).info(
                 "Reusing the stored batch size %d and response prefix %r", batch_size, response_prefix
             )
@@ -147,10 +174,13 @@ def run_study[P: BaseModel](
             seed=config.study.seed,
         ),
     )
-    study.set_user_attr("config", config.model_dump_json())
+    study.set_user_attr("config", dump_resumable_config(config))
     study.set_user_attr("run_state", asdict(state))
+    study.set_user_attr("finished", value=False)
     completed = len(study.get_trials(states=(TrialState.COMPLETE,)))
     study.optimize(score_trial, n_trials=max(config.study.n_trials - completed, 0))
+    if len(study.get_trials(states=(TrialState.COMPLETE,))) >= config.study.n_trials:
+        study.set_user_attr("finished", value=True)
 
     def build_record(trial: FrozenTrial) -> TrialRecord[P]:
         return TrialRecord[P](

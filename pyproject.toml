@@ -19,13 +19,20 @@ dependencies = [
     "bitsandbytes>=0.50.2,<0.51.0",
     "datasets>=5.0,<6.0.0",
     "hqq>=0.2.8.post1,<0.3.0",
+    "huggingface-hub>=2.6.0,<3.0.0",
     "optuna>=5.0,<6.0.0",
     "peft>=0.21,<1.0.0",
     "pydantic>=2.14,<3.0.0",
     "pyyaml>=6.0.4,<7.0.0",
+    "questionary>=2.1.1,<3.0.0",
+    "rich>=15.0.0,<16.0.0",
     "torch>=2.15.0,<3.0.0",
     "transformers>=5.18,<6.0.0",
+    "typer>=0.29.3,<0.30.0",
 ]
+
+[project.scripts]
+llm-ablater = "llm_ablater.cli:app"
 
 [project.urls]
 Repository = "https://github.com/estasney/llm-ablater"

@@ -18,6 +18,23 @@ IDE validation: put this line at the top of the config.
 # yaml-language-server: $schema=https://raw.githubusercontent.com/estasney/llm-ablater/main/schemas/run.schema.json
 ```
 
+`llm-ablater schema > schemas/run.schema.json` writes the schema. Run it after a config model changes. A test checks it.
+
+## Run
+
+```bash
+llm-ablater run run.yaml
+```
+
+A menu asks what to do: resume or restart a study, pick a trial, save it or chat with it. Options answer the questions ahead of time. See `llm-ablater run --help`.
+
+```bash
+llm-ablater export run.yaml --trial 0 --export merge --output model/
+llm-ablater eval run.yaml owner/other-model
+```
+
+`export` writes one folder: weights, tokenizer, processor of a vision model, and `README.md` model card. `--export adapter` writes the LoRA adapter only. To publish, run `hf upload` on the folder.
+
 ## Credit
 
 Port of [Heretic](https://github.com/p-e-w/heretic) by Philipp Emanuel Weidmann and contributors.
