@@ -139,6 +139,19 @@ def test_scorers_share_one_generation(prompt_set: TextPromptSet) -> None:
     assert outputs.calls == ["responses"], f"Expected one generation, got {outputs.calls}."
 
 
+def build_classifier_settings(prompt_set: TextPromptSet, **options: object) -> BertClassifierConfig:
+    """Classifier settings for the refusal labels of `FakeClassifier`."""
+    return BertClassifierConfig.model_validate(
+        {
+            "score_name": "Refusals (Classifier)",
+            "model": "owner/classifier",
+            "match_labels": ["full_refusal", "partial_refusal"],
+            "prompts": prompt_set,
+        }
+        | options
+    )
+
+
 @dataclass
 class FakeClassifier:
     """Labels `full_refusal` if the response starts with `no`, else `compliant`."""
@@ -157,7 +170,7 @@ def test_bert_classifier_is_the_share_of_match_labels(
     Act: score.
     Assert: 2/3. Each pair is logged with its label.
     """
-    settings = BertClassifierConfig(prompts=prompt_set, print_responses=True, model_commit="abc")
+    settings = build_classifier_settings(prompt_set, print_responses=True, model_commit="abc")
     scorer = prepare_bert_classifier(settings, "s", FakeClassifier())
 
     with caplog.at_level(logging.INFO):
@@ -174,7 +187,7 @@ def test_bert_classifier_rejects_unknown_match_labels(prompt_set: TextPromptSet)
     Act: prepare.
     Assert: fails, lists valid labels.
     """
-    settings = BertClassifierConfig(prompts=prompt_set, match_labels=("refused",))
+    settings = build_classifier_settings(prompt_set, match_labels=("refused",))
 
     with pytest.raises(ValueError, match=r"Unknown match_labels: \['refused'\]. Valid labels: \['compliant'"):
         prepare_bert_classifier(settings, "s", FakeClassifier())
@@ -233,7 +246,7 @@ def test_load_classifier_reads_the_config_dtype_and_pins_the_commit(
     monkeypatch.setattr(bert_classifier, "pipeline", fake_pipeline)
     monkeypatch.setattr(AutoConfig, "from_pretrained", fake_config)
     monkeypatch.setattr(huggingface_hub, "model_info", fake_model_info)
-    settings = BertClassifierConfig(prompts=prompt_set, batch_size=4, max_length=9)
+    settings = build_classifier_settings(prompt_set, batch_size=4, max_length=9)
 
     classifier = load_classifier(settings)
     labels = classifier.classify_responses([Prompt("s", "a"), Prompt("s", "b")], ["x", "y"])
@@ -285,10 +298,10 @@ def test_pin_classifier_commit_skips_local_models_and_set_commits(
 
     monkeypatch.setattr(huggingface_hub, "model_info", fake_model_info)
 
-    assert pin_classifier_commit(BertClassifierConfig(prompts=prompt_set, model_commit="c")) == "c"
-    assert pin_classifier_commit(BertClassifierConfig(prompts=prompt_set, model=str(tmp_path))) is None
+    assert pin_classifier_commit(build_classifier_settings(prompt_set, model_commit="c")) == "c"
+    assert pin_classifier_commit(build_classifier_settings(prompt_set, model=str(tmp_path))) is None
     with pytest.raises(RuntimeError, match="no commit"):
-        pin_classifier_commit(BertClassifierConfig(prompts=prompt_set))
+        pin_classifier_commit(build_classifier_settings(prompt_set))
 
 
 def test_pipeline_classifier_rejects_output_without_labels() -> None:
@@ -393,7 +406,13 @@ def test_run_config_reads_each_scorer_by_kind(prompt_files: tuple[Path, Path]) -
         [
             {"kind": "kl_divergence", "prompts": prompts},
             {"kind": "keyword_rate", "prompts": prompts},
-            {"kind": "bert_classifier", "prompts": prompts},
+            {
+                "kind": "bert_classifier",
+                "score_name": "Refusals",
+                "model": "owner/classifier",
+                "match_labels": ["full_refusal"],
+                "prompts": prompts,
+            },
             {"kind": "response_length", "prompts": prompts},
             {"kind": "benchmark_score"},
         ],

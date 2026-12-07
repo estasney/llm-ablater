@@ -135,7 +135,12 @@ def test_run_prepares_every_scorer_kind(
         scorers=[
             KLDivergenceConfig(prompts=prompts),
             KeywordRateConfig(prompts=prompts),
-            BertClassifierConfig(prompts=prompts),
+            BertClassifierConfig(
+                score_name="Refusals (Classifier)",
+                model="owner/classifier",
+                match_labels=("full_refusal",),
+                prompts=prompts,
+            ),
             ResponseLengthConfig(prompts=prompts),
             BenchmarkScoreConfig(),
         ],

@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/estasney/llm-ablater/main/schemas/run.schema.json
+# Abliteration scored by a refusal classifier and KL divergence, as in Heretic's classifier config.
+model:
+  id: Qwen/Qwen3-4B-Instruct-2507
+
+method:
+  kind: abliteration
+  good_prompts:
+    source: hf:mlabonne/harmless_alpaca
+    split: train[:400]
+  bad_prompts:
+    source: hf:mlabonne/harmful_behaviors
+    split: train[:400]
+
+scorers:
+  - kind: bert_classifier
+    score_name: Refusals (Classifier)
+    model: VINAY-UMRETHE/Refusal-Classifier-V2
+    match_labels: [full_refusal, partial_refusal]
+    prompts:
+      source: hf:mlabonne/harmful_behaviors
+      split: test[:100]
+  - kind: kl_divergence
+    prompts:
+      source: hf:mlabonne/harmless_alpaca
+      split: test[:100]

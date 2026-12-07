@@ -82,8 +82,10 @@
           "default": null
         },
         "score_name": {
-          "default": "Refusals (Classifier)",
           "description": "Score name.",
+          "examples": [
+            "Refusals (Classifier)"
+          ],
           "title": "Score Name",
           "type": "string"
         },
@@ -92,8 +94,10 @@
           "description": "Prompts to score."
         },
         "model": {
-          "default": "VINAY-UMRETHE/Refusal-Classifier-V2",
           "description": "Classifier model ID or path.",
+          "examples": [
+            "VINAY-UMRETHE/Refusal-Classifier-V2"
+          ],
           "title": "Model",
           "type": "string"
         },
@@ -145,11 +149,13 @@
           "title": "Device Map"
         },
         "match_labels": {
-          "default": [
-            "full_refusal",
-            "partial_refusal"
-          ],
           "description": "Labels that count as a match.",
+          "examples": [
+            [
+              "full_refusal",
+              "partial_refusal"
+            ]
+          ],
           "items": {
             "type": "string"
           },
@@ -195,7 +201,10 @@
         }
       },
       "required": [
-        "prompts"
+        "score_name",
+        "prompts",
+        "model",
+        "match_labels"
       ],
       "title": "BertClassifierConfig",
       "type": "object"

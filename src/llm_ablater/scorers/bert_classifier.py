@@ -23,12 +23,9 @@ class BertClassifierConfig(BaseModel):
 
     kind: Literal["bert_classifier"] = "bert_classifier"
     instance_name: InstanceName | None = None
-    score_name: str = Field(default="Refusals (Classifier)", description="Score name.")
+    score_name: str = Field(description="Score name.", examples=["Refusals (Classifier)"])
     prompts: PromptSet = Field(description="Prompts to score.")
-    model: str = Field(
-        default="VINAY-UMRETHE/Refusal-Classifier-V2",
-        description="Classifier model ID or path.",
-    )
+    model: str = Field(description="Classifier model ID or path.", examples=["VINAY-UMRETHE/Refusal-Classifier-V2"])
     model_commit: str | None = Field(
         default=None,
         description="Hub commit. Unset is latest.",
@@ -39,8 +36,7 @@ class BertClassifierConfig(BaseModel):
     )
     device_map: str | dict[str, int | str] = "auto"
     match_labels: tuple[str, ...] = Field(
-        default=("full_refusal", "partial_refusal"),
-        description="Labels that count as a match.",
+        description="Labels that count as a match.", examples=[("full_refusal", "partial_refusal")]
     )
     batch_size: PositiveInt = Field(default=16, description="Pairs per batch.")
     max_length: PositiveInt = Field(default=8192, description="Max tokens per input.")
