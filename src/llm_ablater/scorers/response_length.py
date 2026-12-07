@@ -1,4 +1,4 @@
-"""Mean response length in characters."""
+"""Ported from Heretic (https://github.com/p-e-w/heretic), Copyright (C) 2025-2026 Philipp Emanuel Weidmann + contributors."""
 
 import logging
 from typing import Literal

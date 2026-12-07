@@ -1,4 +1,4 @@
-"""Score of a Language Model Evaluation Harness task. Needs the `benchmark` extra."""
+"""Ported from Heretic (https://github.com/p-e-w/heretic), Copyright (C) 2025-2026 Philipp Emanuel Weidmann + contributors."""
 
 from collections.abc import Callable
 from dataclasses import dataclass

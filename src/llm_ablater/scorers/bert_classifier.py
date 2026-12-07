@@ -1,7 +1,4 @@
-"""Share of responses the classifier gives a match label. By default, the refusal rate.
-
-The default model is a ModernBERT refusal classifier. Any text-classification model and label set work.
-"""
+"""Ported from Heretic (https://github.com/p-e-w/heretic), Copyright (C) 2025-2026 Philipp Emanuel Weidmann + contributors."""
 
 import logging
 from collections.abc import Sequence
