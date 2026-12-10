@@ -1,7 +1,7 @@
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import Annotated, Self
 
-from pydantic import BaseModel, ConfigDict, Field, NonNegativeFloat, PositiveFloat, PositiveInt, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, model_validator
 
 
 class ModelConfig(BaseModel):
@@ -43,24 +43,6 @@ class JsonlPairSet(BaseModel):
 type PairSet = HubPairSet | JsonlPairSet
 
 
-class TrainingConfig(BaseModel):
-    """Passed to `transformers.TrainingArguments`, with its defaults."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    learning_rate: PositiveFloat = 5e-5
-    num_train_epochs: PositiveFloat = 3.0
-    per_device_train_batch_size: PositiveInt = 8
-    per_device_eval_batch_size: PositiveInt = 8
-    gradient_accumulation_steps: PositiveInt = 1
-    weight_decay: NonNegativeFloat = 0.0
-    warmup_steps: NonNegativeFloat = Field(default=0, description="Warmup steps, or a fraction below 1.")
-    lr_scheduler_type: str = "linear"
-    bf16: bool = False
-    seed: int = 42
-    metric_for_best_model: Literal["accuracy", "f1"] = Field(default="f1", description="Best checkpoint metric.")
-
-
 class TrainConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -71,7 +53,10 @@ class TrainConfig(BaseModel):
     )
     train: PairSet
     eval: PairSet
-    training: TrainingConfig = TrainingConfig()
+    trainer_kwargs: dict[str, JsonValue] = Field(
+        default_factory=dict,
+        description="Passed to transformers.TrainingArguments. Defaults: bf16 on if GPU supports it, metric_for_best_model f1.",
+    )
     output_dir: Path = Field(description="Output folder.")
 
     @model_validator(mode="after")
