@@ -64,6 +64,7 @@
       "title": "HubPairSet",
       "type": "object"
     },
+    "JsonValue": {},
     "JsonlPairSet": {
       "additionalProperties": false,
       "description": "Local `.jsonl` file, one object per line.",
@@ -138,82 +139,6 @@
           "$ref": "#/$defs/JsonlPairSet"
         }
       ]
-    },
-    "TrainingConfig": {
-      "additionalProperties": false,
-      "description": "Passed to `transformers.TrainingArguments`, with its defaults.",
-      "properties": {
-        "learning_rate": {
-          "default": 5e-05,
-          "exclusiveMinimum": 0,
-          "title": "Learning Rate",
-          "type": "number"
-        },
-        "num_train_epochs": {
-          "default": 3.0,
-          "exclusiveMinimum": 0,
-          "title": "Num Train Epochs",
-          "type": "number"
-        },
-        "per_device_train_batch_size": {
-          "default": 8,
-          "exclusiveMinimum": 0,
-          "title": "Per Device Train Batch Size",
-          "type": "integer"
-        },
-        "per_device_eval_batch_size": {
-          "default": 8,
-          "exclusiveMinimum": 0,
-          "title": "Per Device Eval Batch Size",
-          "type": "integer"
-        },
-        "gradient_accumulation_steps": {
-          "default": 1,
-          "exclusiveMinimum": 0,
-          "title": "Gradient Accumulation Steps",
-          "type": "integer"
-        },
-        "weight_decay": {
-          "default": 0.0,
-          "minimum": 0,
-          "title": "Weight Decay",
-          "type": "number"
-        },
-        "warmup_steps": {
-          "default": 0,
-          "description": "Warmup steps, or a fraction below 1.",
-          "minimum": 0,
-          "title": "Warmup Steps",
-          "type": "number"
-        },
-        "lr_scheduler_type": {
-          "default": "linear",
-          "title": "Lr Scheduler Type",
-          "type": "string"
-        },
-        "bf16": {
-          "default": false,
-          "title": "Bf16",
-          "type": "boolean"
-        },
-        "seed": {
-          "default": 42,
-          "title": "Seed",
-          "type": "integer"
-        },
-        "metric_for_best_model": {
-          "default": "f1",
-          "description": "Best checkpoint metric.",
-          "enum": [
-            "accuracy",
-            "f1"
-          ],
-          "title": "Metric For Best Model",
-          "type": "string"
-        }
-      },
-      "title": "TrainingConfig",
-      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -241,21 +166,13 @@
     "eval": {
       "$ref": "#/$defs/PairSet"
     },
-    "training": {
-      "$ref": "#/$defs/TrainingConfig",
-      "default": {
-        "learning_rate": 5e-05,
-        "num_train_epochs": 3.0,
-        "per_device_train_batch_size": 8,
-        "per_device_eval_batch_size": 8,
-        "gradient_accumulation_steps": 1,
-        "weight_decay": 0.0,
-        "warmup_steps": 0.0,
-        "lr_scheduler_type": "linear",
-        "bf16": false,
-        "seed": 42,
-        "metric_for_best_model": "f1"
-      }
+    "trainer_kwargs": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "description": "Passed to transformers.TrainingArguments. Defaults: bf16 on if GPU supports it, metric_for_best_model f1.",
+      "title": "Trainer Kwargs",
+      "type": "object"
     },
     "output_dir": {
       "description": "Output folder.",

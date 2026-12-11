@@ -7,6 +7,7 @@ from typing import cast
 
 import datasets
 import numpy as np
+import torch
 from sklearn import metrics
 from transformers import (
     AutoModelForSequenceClassification,
@@ -44,15 +45,21 @@ def compute_metrics(prediction: EvalPrediction) -> dict[str, float]:
 
 def build_training_arguments(config: TrainConfig) -> TrainingArguments:
     """Evaluate and save each epoch. Keep the best checkpoint by metric."""
-    return TrainingArguments(
-        output_dir=str(config.output_dir),
-        eval_strategy="epoch",
-        save_strategy="epoch",
-        load_best_model_at_end=True,
-        greater_is_better=True,
-        report_to="none",
-        **config.training.model_dump(),
-    )
+    defaults = {
+        "bf16": torch.cuda.is_available() and torch.cuda.is_bf16_supported(),
+        "metric_for_best_model": "f1",
+    }
+    fixed = {
+        "output_dir": str(config.output_dir),
+        "eval_strategy": "epoch",
+        "save_strategy": "epoch",
+        "load_best_model_at_end": True,
+        "greater_is_better": True,
+        "report_to": "none",
+    }
+    # Keys come from the config file, so they are not type checked.
+    build = cast(Callable[..., TrainingArguments], TrainingArguments)
+    return build(**(defaults | config.trainer_kwargs | fixed))
 
 
 def tokenize_pairs(dataset: datasets.Dataset, tokenizer: PreTrainedTokenizerBase, max_length: int) -> datasets.Dataset:

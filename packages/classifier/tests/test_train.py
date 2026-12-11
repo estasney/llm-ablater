@@ -4,7 +4,7 @@ from pathlib import Path
 import datasets
 import numpy as np
 import pytest
-from classifier.config import JsonlPairSet, TrainConfig, TrainingConfig
+from classifier.config import JsonlPairSet, TrainConfig
 from classifier.train import build_training_arguments, compute_metrics, tokenize_pairs, train_classifier
 from tokenizers import Tokenizer
 from tokenizers.models import WordLevel
@@ -39,7 +39,7 @@ def test_training_arguments_keep_the_best_checkpoint(tmp_path: Path) -> None:
         labels=["compliant", "refusal"],
         train=JsonlPairSet(source=tmp_path / "train.jsonl"),
         eval=JsonlPairSet(source=tmp_path / "eval.jsonl"),
-        training=TrainingConfig(learning_rate=1e-5, metric_for_best_model="accuracy"),
+        trainer_kwargs={"learning_rate": 1e-5, "metric_for_best_model": "accuracy"},
         output_dir=tmp_path / "out",
     )
 
