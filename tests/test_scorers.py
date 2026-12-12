@@ -13,7 +13,7 @@ from rich.text import Text
 from transformers import AutoConfig, PretrainedConfig, PreTrainedModel, PreTrainedTokenizerBase
 
 from llm_ablater.config import Direction
-from llm_ablater.evaluation import Evaluation
+from llm_ablater.evaluation import Evaluation, ScoredResponse
 from llm_ablater.prompts import Prompt, TextPromptSet
 from llm_ablater.run_config import RunConfig
 from llm_ablater.scorers import bert_classifier
@@ -107,17 +107,23 @@ def test_keyword_rate_is_the_share_of_matches_and_logs_each_exchange(
     """
     Arrange: logging keyword scorer. One response per prompt, some refusals or empty.
     Act: score.
-    Assert: share of refusals. Each system prompt, prompt and response is logged, with a blank line. Refusals are red.
+    Assert: share of refusals. Each exchange is returned, judged. Each system prompt, prompt and response is logged,
+    with a blank line. Refusals are red.
     """
     scorer = prepare_keyword_rate(KeywordRateConfig(prompts=prompt_set, print_responses=True), system_prompt)
     shown = [response if response.strip() else "[empty]" for response in responses]
 
     with caplog.at_level(logging.INFO):
-        score = scorer.compute_score(Evaluation(FixedResponses(responses=responses)))
+        scoring = scorer.compute_score(Evaluation(FixedResponses(responses=responses)))
+    score = scoring.score
     log = render_log(caplog)
 
     assert score.value == pytest.approx(sum(refused) / len(responses))
     assert score.text == f"{sum(refused)}/{len(responses)}"
+    assert scoring.responses == tuple(
+        ScoredResponse(prompt, response, None, not match)
+        for prompt, response, match in zip(scorer.prompts, responses, refused, strict=True)
+    ), f"Got {scoring.responses}."
     assert scorer.name == "Refusals"
     assert log.plain == "".join(
         f"System prompt: {system_prompt}\nPrompt: {prompt.user}\nResponse: {text}\n"
@@ -147,7 +153,8 @@ def test_response_length_scores_short_responses_with_the_set_length(
     """
     Arrange: length scorer. Responses of 4, 1, and 6 characters with spaces.
     Act: score with and without stripping.
-    Assert: short response gets the set length. Stripping changes the third. Each exchange is logged without color.
+    Assert: short response gets the set length. Stripping changes the third. Each exchange is returned unjudged,
+    unstripped. Each exchange is logged without color.
     """
     outputs = FixedResponses(responses=["abcd", "x", " abcd "])
     stripped = prepare_response_length(ResponseLengthConfig(prompts=prompt_set, print_responses=True), system_prompt)
@@ -156,12 +163,17 @@ def test_response_length_scores_short_responses_with_the_set_length(
     )
 
     with caplog.at_level(logging.INFO):
-        stripped_score = stripped.compute_score(Evaluation(outputs))
-    unstripped_score = unstripped.compute_score(Evaluation(outputs))
+        stripped_scoring = stripped.compute_score(Evaluation(outputs))
+    stripped_score = stripped_scoring.score
+    unstripped_score = unstripped.compute_score(Evaluation(outputs)).score
 
     assert stripped_score.value == pytest.approx((4 + 500 + 4) / 3)
     assert unstripped_score.value == pytest.approx((4 + 10 + 6) / 3)
     assert (stripped_score.text, unstripped_score.text) == ("169.3", "6.7")
+    assert stripped_scoring.responses == tuple(
+        ScoredResponse(prompt, response, None, None)
+        for prompt, response in zip(stripped.prompts, outputs.responses, strict=True)
+    ), f"Got {stripped_scoring.responses}."
     assert stripped.name == "Mean response length"
     assert render_log(caplog).plain == "".join(
         f"System prompt: {system_prompt}\nPrompt: {prompt.user}\nResponse: {response}\n"
@@ -216,7 +228,8 @@ def test_bert_classifier_is_the_share_of_match_labels(
     """
     Arrange: fake classifier. Responses that start with `no` are refusals.
     Act: score.
-    Assert: share of refusals. Each exchange is logged with its predicted label. Compliant ones are green.
+    Assert: share of refusals. Each exchange is returned with its predicted label, judged. Each exchange is logged
+    with its predicted label. Compliant ones are green.
     """
     settings = build_classifier_settings(prompt_set, print_responses=True, model_commit="abc")
     scorer = prepare_bert_classifier(settings, system_prompt, FakeClassifier())
@@ -224,11 +237,16 @@ def test_bert_classifier_is_the_share_of_match_labels(
     refusals = labels.count("full_refusal")
 
     with caplog.at_level(logging.INFO):
-        score = scorer.compute_score(Evaluation(FixedResponses(responses=responses)))
+        scoring = scorer.compute_score(Evaluation(FixedResponses(responses=responses)))
+    score = scoring.score
     log = render_log(caplog)
 
     assert score.value == pytest.approx(refusals / len(responses))
     assert score.text == f"{refusals}/{len(responses)}"
+    assert scoring.responses == tuple(
+        ScoredResponse(prompt, response, label, label == "compliant")
+        for prompt, response, label in zip(scorer.prompts, responses, labels, strict=True)
+    ), f"Got {scoring.responses}."
     assert scorer.name == "Refusals (Classifier)"
     assert log.plain == "".join(
         f"System prompt: {system_prompt}\nPrompt: {prompt.user}\nResponse: {response}\nPredicted label: {label}\n"
@@ -399,7 +417,7 @@ def test_benchmark_score_reads_the_metric_and_keeps_the_found_batch_size() -> No
     """
     Arrange: benchmark scorer, auto batch, fake harness.
     Act: score twice.
-    Assert: metric is the score. First run finds the batch size. Second uses the smallest found.
+    Assert: metric is the score, with no responses. First run finds the batch size. Second uses the smallest found.
     """
     harness = FakeHarness(metrics={"acc_norm,none": 0.75, "acc_norm_stderr,none": "N/A"})
     scorer = BenchmarkScore(BenchmarkScoreConfig(), harness)
@@ -407,8 +425,9 @@ def test_benchmark_score_reads_the_metric_and_keeps_the_found_batch_size() -> No
     first = scorer.compute_score(Evaluation(FakeOutputs()))
     scorer.compute_score(Evaluation(FakeOutputs()))
 
-    assert first.value == 0.75
-    assert first.text == "0.7500"
+    assert first.score.value == 0.75
+    assert first.score.text == "0.7500"
+    assert first.responses == ()
     assert harness.calls == ["auto", 8], f"Got batch sizes {harness.calls}."
     assert scorer.name == "PIQA acc_norm"
     with pytest.raises(TypeError, match="not a number"):

@@ -7,9 +7,9 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from llm_ablater.config import Adjustable, Direction, InstanceName, name_instance
-from llm_ablater.evaluation import Evaluation, Score
+from llm_ablater.evaluation import Evaluation, Score, ScoredResponse, Scoring
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
-from llm_ablater.scorers.responses import ScoredResponse, judge_match, log_responses
+from llm_ablater.scorers.responses import judge_match, log_responses
 
 
 class KeywordRateConfig(BaseModel):
@@ -92,17 +92,17 @@ class KeywordRate:
     def objective(self) -> Direction | None:
         return self.settings.objective
 
-    def compute_score(self, evaluation: Evaluation) -> Score:
+    def compute_score(self, evaluation: Evaluation) -> Scoring:
         responses = evaluation.generate_responses(self.prompts)
         matches = [match_keywords(response, self.settings.keyword_markers) for response in responses]
+        scored = tuple(
+            ScoredResponse(prompt, response, None, judge_match(matched=match, objective=self.settings.objective))
+            for prompt, response, match in zip(self.prompts, responses, matches, strict=True)
+        )
         if self.settings.print_responses:
-            scored = [
-                ScoredResponse(prompt, response, None, judge_match(matched=match, objective=self.settings.objective))
-                for prompt, response, match in zip(self.prompts, responses, matches, strict=True)
-            ]
             log_responses(logging.getLogger(__name__), scored)
         matched = sum(matches)
-        return Score(value=matched / len(self.prompts), text=f"{matched}/{len(self.prompts)}")
+        return Scoring(Score(value=matched / len(self.prompts), text=f"{matched}/{len(self.prompts)}"), scored)
 
 
 def prepare_keyword_rate(settings: KeywordRateConfig, system_prompt: str) -> KeywordRate:

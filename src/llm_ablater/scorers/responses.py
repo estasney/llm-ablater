@@ -1,20 +1,11 @@
 import logging
 from collections.abc import Sequence
-from dataclasses import dataclass
 from typing import assert_never
 
 from rich.markup import escape
 
 from llm_ablater.config import Direction
-from llm_ablater.prompts import Prompt
-
-
-@dataclass(frozen=True)
-class ScoredResponse:
-    prompt: Prompt
-    response: str
-    label: str | None
-    passed: bool | None
+from llm_ablater.evaluation import ScoredResponse
 
 
 def judge_match(*, matched: bool, objective: Direction | None) -> bool | None:

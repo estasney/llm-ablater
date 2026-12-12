@@ -219,7 +219,7 @@ def evaluate_model(config: RunConfig, model_id: str) -> dict[str, Score]:
             baselines[index] if index in baselines else prepare_scorer(scorer, evaluated, text, system_prompt)
             for index, scorer in enumerate(config.scorers)
         ]
-        return compute_scores(scorers, text)
+        return {name: scoring.score for name, scoring in compute_scores(scorers, text).items()}
 
 
 def prepare_scorer(config: ScorerConfig, loaded: LoadedModel, text: TextModel, system_prompt: str) -> Scorer:

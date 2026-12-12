@@ -39,6 +39,22 @@ class Score:
     text: str
 
 
+@dataclass(frozen=True)
+class ScoredResponse:
+    prompt: Prompt
+    response: str
+    label: str | None
+    passed: bool | None
+
+
+@dataclass(frozen=True)
+class Scoring:
+    """A score and the responses it judged. Only the score enters the journal."""
+
+    score: Score
+    responses: tuple[ScoredResponse, ...]
+
+
 class Scorer(Protocol):
     @property
     def name(self) -> str: ...
@@ -48,4 +64,4 @@ class Scorer(Protocol):
         """None means report only."""
         ...
 
-    def compute_score(self, evaluation: Evaluation) -> Score: ...
+    def compute_score(self, evaluation: Evaluation) -> Scoring: ...

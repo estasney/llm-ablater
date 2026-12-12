@@ -17,7 +17,7 @@ from optuna.trial import FrozenTrial, TrialState
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
 from llm_ablater.config import Direction, ResumeCheck
-from llm_ablater.evaluation import Evaluation, OutputSource, Score, Scorer
+from llm_ablater.evaluation import Evaluation, OutputSource, Score, Scorer, Scoring
 from llm_ablater.method import EditableModel, Method
 from llm_ablater.probe import RunState
 from llm_ablater.progress import MemoryUsage, describe_memory, format_duration
@@ -138,7 +138,7 @@ def map_optuna_direction(direction: Direction) -> StudyDirection:
             return StudyDirection.MAXIMIZE
 
 
-def compute_scores(scorers: list[Scorer], outputs: OutputSource) -> dict[str, Score]:
+def compute_scores(scorers: list[Scorer], outputs: OutputSource) -> dict[str, Scoring]:
     evaluation = Evaluation(outputs)
     return {scorer.name: scorer.compute_score(evaluation) for scorer in scorers}
 
@@ -181,7 +181,8 @@ def run_study[P: BaseModel](
     logger = logging.getLogger(__name__)
     objectives = [scorer for scorer in scorers if scorer.objective is not None]
     model.reset_adapters()
-    baseline = compute_scores(scorers, model.outputs)
+    baseline_scorings = compute_scores(scorers, model.outputs)
+    baseline = {name: scoring.score for name, scoring in baseline_scorings.items()}
     logger.info("Baseline scores: %s", ", ".join(f"{name}: {score.text}" for name, score in baseline.items()))
 
     optuna.logging.set_verbosity(optuna.logging.WARNING)
@@ -215,7 +216,8 @@ def run_study[P: BaseModel](
         logger.info("* Modifying model using %s...", method.name)
         method.apply_parameters(model, parameters)
         logger.info("* Evaluating...")
-        scores = compute_scores(scorers, model.outputs)
+        scorings = compute_scores(scorers, model.outputs)
+        scores = {name: scoring.score for name, scoring in scorings.items()}
         trial.set_user_attr("parameters", parameters.model_dump(mode="json"))
         trial.set_user_attr("scores", {name: asdict(score) for name, score in scores.items()})
         for name, score in scores.items():

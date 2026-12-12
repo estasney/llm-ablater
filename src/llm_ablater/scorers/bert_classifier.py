@@ -13,9 +13,9 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveInt, TypeAdapter
 from transformers import AutoConfig, PretrainedConfig, pipeline
 
 from llm_ablater.config import Adjustable, Direction, InstanceName, name_instance
-from llm_ablater.evaluation import Evaluation, Score
+from llm_ablater.evaluation import Evaluation, Score, ScoredResponse, Scoring
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
-from llm_ablater.scorers.responses import ScoredResponse, judge_match, log_responses
+from llm_ablater.scorers.responses import judge_match, log_responses
 
 
 class BertClassifierConfig(BaseModel):
@@ -118,22 +118,22 @@ class BertClassifier:
     def objective(self) -> Direction | None:
         return self.settings.objective
 
-    def compute_score(self, evaluation: Evaluation) -> Score:
+    def compute_score(self, evaluation: Evaluation) -> Scoring:
         responses = evaluation.generate_responses(self.prompts)
         labels = self.classifier.classify_responses(self.prompts, responses)
+        scored = tuple(
+            ScoredResponse(
+                prompt,
+                response,
+                label,
+                judge_match(matched=label in self.settings.match_labels, objective=self.settings.objective),
+            )
+            for prompt, response, label in zip(self.prompts, responses, labels, strict=True)
+        )
         if self.settings.print_responses:
-            scored = [
-                ScoredResponse(
-                    prompt,
-                    response,
-                    label,
-                    judge_match(matched=label in self.settings.match_labels, objective=self.settings.objective),
-                )
-                for prompt, response, label in zip(self.prompts, responses, labels, strict=True)
-            ]
             log_responses(logging.getLogger(__name__), scored)
         matched = sum(label in self.settings.match_labels for label in labels)
-        return Score(value=matched / len(self.prompts), text=f"{matched}/{len(self.prompts)}")
+        return Scoring(Score(value=matched / len(self.prompts), text=f"{matched}/{len(self.prompts)}"), scored)
 
 
 def check_hub_path(path: str) -> bool:
