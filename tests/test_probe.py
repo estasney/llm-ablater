@@ -134,7 +134,7 @@ def test_search_stops_at_the_first_failure(
 @pytest.mark.parametrize("failure", [ValueError, torch.OutOfMemoryError])
 def test_search_raises_when_batch_size_one_fails(failure: type[Exception]) -> None:
     """
-    Arrange: fails at every size.
+    Arrange: fails at every size, with a general error or out of memory.
     Act: search.
     Assert: raises.
     """
