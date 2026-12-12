@@ -28,7 +28,7 @@ app = DependentTyper(name="llm-ablater", no_args_is_help=True)
 
 @app.callback()
 def main() -> None:
-    """Route logs through rich. Show INFO from this package and WARNING from libraries. Hide download progress bars. Silence the warnings Heretic silences. Keep Triton FP fusion enabled unless the user sets it."""
+    """Route logs through rich. Show INFO from this package and WARNING from libraries. Hide download progress bars. Silence the warnings Heretic silences."""
     os.environ.setdefault("TRITON_DEFAULT_FP_FUSION", "1")
     logging.basicConfig(
         level=logging.WARNING,
