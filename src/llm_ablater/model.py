@@ -78,13 +78,10 @@ def detect_system_role(tokenizer: ChatTokenizer) -> bool:
 
 
 def build_chat_messages(prompt: Prompt, *, system_role: bool) -> list[dict[str, str]]:
-    match (system_role, prompt.system):
-        case (_, ""):
-            return [{"role": "user", "content": prompt.user}]
-        case (True, system):
-            return [{"role": "system", "content": system}, {"role": "user", "content": prompt.user}]
-        case (False, system):
-            return [{"role": "user", "content": f"{system}\n\n{prompt.user}"}]
+    return fold_system_messages(
+        [{"role": "system", "content": prompt.system}, {"role": "user", "content": prompt.user}],
+        system_role=system_role,
+    )
 
 
 def fold_system_messages(messages: list[dict[str, str]], *, system_role: bool) -> list[dict[str, str]]:
@@ -452,7 +449,7 @@ def attach_adapters(
 
     The PEFT model is returned too, for export.
     """
-    paths = find_layer_paths(network, network.config.model_type)
+    paths = find_layer_paths(network)
     config = LoraConfig(
         r=lora_rank,
         lora_alpha=lora_rank,
@@ -545,6 +542,6 @@ def build_module_io_reader(network: PreTrainedModel, text: TextModel) -> ModuleI
         text,
         [
             {component: [network.get_submodule(path) for path in group] for component, group in layer.items()}
-            for layer in find_layer_paths(network, network.config.model_type)
+            for layer in find_layer_paths(network)
         ],
     )

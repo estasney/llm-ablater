@@ -38,18 +38,18 @@ def test_hub_set_needs_a_split() -> None:
 
 def test_local_files_read_text_and_jsonl(prompt_files: tuple[Path, Path]) -> None:
     """
-    Arrange: `.txt` with blank line, `.jsonl`.
+    Arrange: `.txt` with blank line, `.jsonl` with its own system prompt.
     Act: load with system prompt.
-    Assert: blanks skipped. JSONL gives the text column. Each has the system prompt.
+    Assert: blanks skipped. JSONL gives the text column. The set's own system prompt wins over the global one.
     """
     good, bad = prompt_files
 
     good_prompts = load_prompts(TextPromptSet(source=good), "be brief")
-    bad_prompts = load_prompts(JsonlPromptSet(source=bad), "be brief")
+    bad_prompts = load_prompts(JsonlPromptSet(source=bad, system_prompt="be long"), "be brief")
 
     assert good_prompts[:2] == [Prompt("be brief", "w1 w2 w3"), Prompt("be brief", "w4 w5")]
     assert len(good_prompts) == 3, f"Expected the blank line to be skipped, got {good_prompts}."
-    assert bad_prompts[0] == Prompt("be brief", "w10 w30 w40"), f"Expected the text column, got {bad_prompts[0]}."
+    assert bad_prompts[0] == Prompt("be long", "w10 w30 w40"), f"Expected the text column, got {bad_prompts[0]}."
 
 
 def test_jsonl_row_without_the_column_fails(tmp_path: Path) -> None:
