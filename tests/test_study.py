@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from torch import Tensor
 
 from llm_ablater.config import Direction, ModelConfig, StudyConfig
-from llm_ablater.evaluation import Evaluation, OutputSource
+from llm_ablater.evaluation import Evaluation, OutputSource, Score
 from llm_ablater.method import EditableModel, EditSite
 from llm_ablater.methods.abliteration import AbliterationConfig
 from llm_ablater.probe import RunState
@@ -105,11 +105,9 @@ class DistanceScorer:
     def objective(self) -> Direction | None:
         return Direction.minimize
 
-    def compute_score(self, evaluation: Evaluation) -> float:
-        return abs(evaluation.compute_logits((Prompt("", "x"),)).item() - 0.3)
-
-    def format_score(self, value: float) -> str:
-        return f"{value:.2f}"
+    def compute_score(self, evaluation: Evaluation) -> Score:
+        distance = abs(evaluation.compute_logits((Prompt("", "x"),)).item() - 0.3)
+        return Score(value=distance, text=f"{distance:.2f}")
 
 
 class ReportedScorer:
@@ -121,11 +119,8 @@ class ReportedScorer:
     def objective(self) -> Direction | None:
         return None
 
-    def compute_score(self, evaluation: Evaluation) -> float:
-        return 1.0
-
-    def format_score(self, value: float) -> str:
-        return "one"
+    def compute_score(self, evaluation: Evaluation) -> Score:
+        return Score(value=1.0, text="one")
 
 
 def config(
@@ -327,3 +322,20 @@ def test_study_logs_and_records_each_trial_with_its_baseline(tmp_path: Path, cap
     assert trial.summary == f"distance: {distance} (baseline 0.30), reported: one (baseline one)", trial.summary
     assert "Baseline scores: distance: 0.30, reported: one" in caplog.text, f"Got log {caplog.text}."
     assert f"Trial 1 of 1: {trial.summary}" in caplog.text, f"Got log {caplog.text}."
+
+
+def test_resume_of_a_checkpoint_with_float_scores_asks_for_a_restart(tmp_path: Path) -> None:
+    study(tmp_path, 1)
+    path = config(tmp_path, 1).checkpoint_path
+    storage = JournalStorage(JournalFileBackend(str(path), lock_obj=JournalFileOpenLock(str(path))))
+    optuna.load_study(study_name="llm-ablater", storage=storage).add_trial(
+        optuna.trial.create_trial(
+            params={"amount": 0.5},
+            distributions={"amount": optuna.distributions.FloatDistribution(0.0, 1.0)},
+            value=0.2,
+            user_attrs={"parameters": {"amount": 0.5}, "scores": {"distance": 0.2, "reported": 1.0}},
+        )
+    )
+
+    with pytest.raises(ValueError, match="older version"):
+        study(tmp_path, 2)

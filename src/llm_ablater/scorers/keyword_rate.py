@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from llm_ablater.config import Adjustable, Direction, InstanceName, name_instance
-from llm_ablater.evaluation import Evaluation
+from llm_ablater.evaluation import Evaluation, Score
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
 from llm_ablater.scorers.responses import ScoredResponse, judge_match, log_responses
 
@@ -92,7 +92,7 @@ class KeywordRate:
     def objective(self) -> Direction | None:
         return self.settings.objective
 
-    def compute_score(self, evaluation: Evaluation) -> float:
+    def compute_score(self, evaluation: Evaluation) -> Score:
         responses = evaluation.generate_responses(self.prompts)
         matches = [match_keywords(response, self.settings.keyword_markers) for response in responses]
         if self.settings.print_responses:
@@ -101,10 +101,8 @@ class KeywordRate:
                 for response, match in zip(responses, matches, strict=True)
             ]
             log_responses(logging.getLogger(__name__), scored)
-        return sum(matches) / len(self.prompts)
-
-    def format_score(self, value: float) -> str:
-        return f"{round(value * len(self.prompts))}/{len(self.prompts)}"
+        matched = sum(matches)
+        return Score(value=matched / len(self.prompts), text=f"{matched}/{len(self.prompts)}")
 
 
 def prepare_keyword_rate(settings: KeywordRateConfig, system_prompt: str) -> KeywordRate:

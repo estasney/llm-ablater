@@ -11,7 +11,7 @@ from peft import PeftModel
 from pydantic import BaseModel
 from transformers import TextStreamer
 
-from llm_ablater.evaluation import Evaluation, Score, Scorer
+from llm_ablater.evaluation import Score, Scorer
 from llm_ablater.export import ExportKind, export_adapter, export_merged, merge_in_place, merge_on_cpu
 from llm_ablater.method import Method
 from llm_ablater.methods.abliteration import AbliterationConfig, AbliterationParameters, prepare_abliteration
@@ -25,7 +25,7 @@ from llm_ablater.scorers.bert_classifier import BertClassifierConfig, load_class
 from llm_ablater.scorers.keyword_rate import KeywordRateConfig, prepare_keyword_rate
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig, prepare_kl_divergence
 from llm_ablater.scorers.response_length import ResponseLengthConfig, prepare_response_length
-from llm_ablater.study import ExistingStudy, StudyResult, TrialRecord, format_scores, read_run_state, run_study
+from llm_ablater.study import ExistingStudy, StudyResult, TrialRecord, compute_scores, read_run_state, run_study
 
 
 @dataclass
@@ -208,8 +208,7 @@ def evaluate_model(config: RunConfig, model_id: str) -> dict[str, Score]:
             baselines[index] if index in baselines else prepare_scorer(scorer, evaluated, text, system_prompt)
             for index, scorer in enumerate(config.scorers)
         ]
-        evaluation = Evaluation(text)
-        return format_scores(scorers, {scorer.name: scorer.compute_score(evaluation) for scorer in scorers})
+        return compute_scores(scorers, text)
 
 
 def prepare_scorer(config: ScorerConfig, loaded: LoadedModel, text: TextModel, system_prompt: str) -> Scorer:

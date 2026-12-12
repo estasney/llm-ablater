@@ -33,6 +33,12 @@ class Evaluation:
         return self.cached_logits[prompts]
 
 
+@dataclass(frozen=True)
+class Score:
+    value: float
+    text: str
+
+
 class Scorer(Protocol):
     @property
     def name(self) -> str: ...
@@ -42,12 +48,4 @@ class Scorer(Protocol):
         """None means report only."""
         ...
 
-    def compute_score(self, evaluation: Evaluation) -> float: ...
-
-    def format_score(self, value: float) -> str: ...
-
-
-@dataclass(frozen=True)
-class Score:
-    value: float
-    text: str
+    def compute_score(self, evaluation: Evaluation) -> Score: ...

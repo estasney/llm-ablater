@@ -13,7 +13,7 @@ from optuna.storages import JournalStorage
 from optuna.storages.journal import JournalFileBackend, JournalFileOpenLock
 from optuna.study import StudyDirection
 from optuna.trial import FrozenTrial, TrialState
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
 from llm_ablater.config import Direction, ResumeCheck
 from llm_ablater.evaluation import Evaluation, OutputSource, Score, Scorer
@@ -136,16 +136,16 @@ def map_optuna_direction(direction: Direction) -> StudyDirection:
             return StudyDirection.MAXIMIZE
 
 
-def compute_scores(scorers: list[Scorer], model: StudyModel) -> dict[str, float]:
-    evaluation = Evaluation(model.outputs)
+def compute_scores(scorers: list[Scorer], outputs: OutputSource) -> dict[str, Score]:
+    evaluation = Evaluation(outputs)
     return {scorer.name: scorer.compute_score(evaluation) for scorer in scorers}
 
 
-def format_scores(scorers: list[Scorer], values: dict[str, float]) -> dict[str, Score]:
-    return {
-        scorer.name: Score(value=values[scorer.name], text=scorer.format_score(values[scorer.name]))
-        for scorer in scorers
-    }
+def read_stored_scores(trial: FrozenTrial) -> dict[str, Score]:
+    try:
+        return TypeAdapter(dict[str, Score]).validate_python(trial.user_attrs["scores"])
+    except ValidationError as error:
+        raise ValueError(f"trial {trial.number} holds scores from an older version. Restart the study.") from error
 
 
 def describe_scores(scores: dict[str, Score], baseline: dict[str, Score]) -> str:
@@ -163,23 +163,18 @@ def run_study[P: BaseModel](
     logger = logging.getLogger(__name__)
     objectives = [scorer for scorer in scorers if scorer.objective is not None]
     model.reset_adapters()
-    baseline = format_scores(scorers, compute_scores(scorers, model))
+    baseline = compute_scores(scorers, model.outputs)
     logger.info("Baseline scores: %s", ", ".join(f"{name}: {score.text}" for name, score in baseline.items()))
 
     def score_trial(trial: Trial) -> tuple[float, ...]:
         model.reset_adapters()
         parameters = method.suggest_parameters(trial, model)
         method.apply_parameters(model, parameters)
-        scores = compute_scores(scorers, model)
+        scores = compute_scores(scorers, model.outputs)
         trial.set_user_attr("parameters", parameters.model_dump(mode="json"))
-        trial.set_user_attr("scores", scores)
-        logger.info(
-            "Trial %d of %d: %s",
-            trial.number + 1,
-            config.study.n_trials,
-            describe_scores(format_scores(scorers, scores), baseline),
-        )
-        return tuple(scores[scorer.name] for scorer in objectives)
+        trial.set_user_attr("scores", {name: asdict(score) for name, score in scores.items()})
+        logger.info("Trial %d of %d: %s", trial.number + 1, config.study.n_trials, describe_scores(scores, baseline))
+        return tuple(scores[scorer.name].value for scorer in objectives)
 
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     study = optuna.create_study(
@@ -203,7 +198,7 @@ def run_study[P: BaseModel](
         study.set_user_attr("finished", value=True)
 
     def build_record(trial: FrozenTrial) -> TrialRecord[P]:
-        scores = format_scores(scorers, trial.user_attrs["scores"])
+        scores = read_stored_scores(trial)
         return TrialRecord[P](
             number=trial.number,
             parameters=method.parameters_type.model_validate(trial.user_attrs["parameters"]),
