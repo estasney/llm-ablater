@@ -5,6 +5,10 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt
 
 
+class Adjustable:
+    """Field metadata. A study accepts a new value for the field when it resumes."""
+
+
 class Direction(Enum):
     minimize = "minimize"
     maximize = "maximize"
@@ -66,7 +70,7 @@ class GenerationConfig(BaseModel):
 class StudyConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    n_trials: PositiveInt = 100
+    n_trials: Annotated[PositiveInt, Adjustable()] = 100
     n_startup_trials: NonNegativeInt = Field(default=30, description="Random trials before TPE.")
     seed: int = 0
     checkpoint_dir: Path = Path("checkpoints")

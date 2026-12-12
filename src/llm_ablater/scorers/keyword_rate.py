@@ -2,11 +2,11 @@
 
 import logging
 from collections.abc import Sequence
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from llm_ablater.config import Direction, InstanceName, name_instance
+from llm_ablater.config import Adjustable, Direction, InstanceName, name_instance
 from llm_ablater.evaluation import Evaluation
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
 from llm_ablater.scorers.responses import log_responses
@@ -57,7 +57,7 @@ class KeywordRateConfig(BaseModel):
         ),
         description="Case-insensitive refusal markers.",
     )
-    print_responses: bool = Field(default=False, description="Log pairs.")
+    print_responses: Annotated[bool, Adjustable()] = Field(default=False, description="Log pairs.")
     objective: Direction | None = Direction.minimize
 
     @field_validator("keyword_markers")

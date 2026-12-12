@@ -3,7 +3,7 @@
 import logging
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Literal, Protocol, cast
+from typing import Annotated, Literal, Protocol, cast
 
 import huggingface_hub
 import torch
@@ -12,7 +12,7 @@ from huggingface_hub.utils import validate_repo_id
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, TypeAdapter
 from transformers import AutoConfig, PretrainedConfig, pipeline
 
-from llm_ablater.config import Direction, InstanceName, name_instance
+from llm_ablater.config import Adjustable, Direction, InstanceName, name_instance
 from llm_ablater.evaluation import Evaluation
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
 from llm_ablater.scorers.responses import log_responses
@@ -44,7 +44,7 @@ class BertClassifierConfig(BaseModel):
         default=True,
         description="Classify prompt and response as a pair.",
     )
-    print_responses: bool = Field(default=False, description="Log pairs with labels.")
+    print_responses: Annotated[bool, Adjustable()] = Field(default=False, description="Log pairs with labels.")
     objective: Direction | None = Direction.minimize
 
 

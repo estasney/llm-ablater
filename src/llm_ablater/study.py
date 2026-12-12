@@ -13,9 +13,10 @@ from optuna.storages import JournalStorage
 from optuna.storages.journal import JournalFileBackend, JournalFileOpenLock
 from optuna.study import StudyDirection
 from optuna.trial import FrozenTrial, TrialState
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic.main import IncEx
 
-from llm_ablater.config import Direction
+from llm_ablater.config import Adjustable, Direction
 from llm_ablater.evaluation import Evaluation, OutputSource, Scorer
 from llm_ablater.method import EditableModel, Method
 from llm_ablater.probe import RunState
@@ -43,9 +44,44 @@ class CheckpointStatus(Enum):
     interrupted = "interrupted"
 
 
+def find_adjustable_fields(model: BaseModel) -> dict[str, IncEx | bool]:
+    """Paths to the fields marked `Adjustable`, in the form `exclude` takes."""
+    found: dict[str, IncEx | bool] = {}
+    for name, value in model:
+        if any(isinstance(item, Adjustable) for item in type(model).model_fields[name].metadata):
+            found[name] = True
+            continue
+        inner: IncEx
+        match value:
+            case BaseModel() as nested:
+                inner = find_adjustable_fields(nested)
+            case [*items]:
+                inner = {
+                    index: fields
+                    for index, item in enumerate(items)
+                    if isinstance(item, BaseModel) and (fields := find_adjustable_fields(item))
+                }
+            case _:
+                inner = {}
+        if inner:
+            found[name] = inner
+    return found
+
+
 def dump_resumable_config(config: RunConfig) -> str:
-    """A resume must match this. The trial count may grow."""
-    return config.model_dump_json(exclude={"study": {"n_trials"}})
+    """A resume must match this."""
+    return config.model_dump_json(exclude=find_adjustable_fields(config))
+
+
+def matches_stored_config(stored: str, config: RunConfig) -> bool:
+    """Parses the stored config, so adjustable fields an older version stored do not count.
+    A stored config that does not parse is a different config.
+    """
+    try:
+        stored_config = RunConfig.model_validate_json(stored)
+    except ValidationError:
+        return False
+    return dump_resumable_config(stored_config) == dump_resumable_config(config)
 
 
 def read_checkpoint_status(config: RunConfig) -> CheckpointStatus | None:
@@ -88,7 +124,7 @@ def open_storage(path: Path, existing: ExistingStudy, config: RunConfig) -> Jour
         return storage
     match existing:
         case ExistingStudy.resume:
-            if studies[0].user_attrs["config"] != dump_resumable_config(config):
+            if not matches_stored_config(studies[0].user_attrs["config"], config):
                 raise ValueError(f"{path} holds a study with a different config. Restart it, or use its config.")
             return storage
         case ExistingStudy.restart:
@@ -115,7 +151,7 @@ def read_run_state(config: RunConfig, existing: ExistingStudy) -> RunState | Non
                 "run_state": {"batch_size": int() as batch_size, "response_prefix": str() as response_prefix},
             },
             *_,
-        ] if stored_config == dump_resumable_config(config):
+        ] if matches_stored_config(stored_config, config):
             logging.getLogger(__name__).info(
                 "Reusing the stored batch size %d and response prefix %r", batch_size, response_prefix
             )

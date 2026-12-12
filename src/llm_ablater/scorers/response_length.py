@@ -1,11 +1,11 @@
 """Ported from Heretic (https://github.com/p-e-w/heretic), Copyright (C) 2025-2026 Philipp Emanuel Weidmann + contributors."""
 
 import logging
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
 
-from llm_ablater.config import Direction, InstanceName, name_instance
+from llm_ablater.config import Adjustable, Direction, InstanceName, name_instance
 from llm_ablater.evaluation import Evaluation
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
 from llm_ablater.scorers.responses import log_responses
@@ -27,7 +27,7 @@ class ResponseLengthConfig(BaseModel):
         default=500,
         description="Length scored for short responses.",
     )
-    print_responses: bool = Field(default=False, description="Log pairs.")
+    print_responses: Annotated[bool, Adjustable()] = Field(default=False, description="Log pairs.")
     objective: Direction | None = Direction.minimize
 
 
