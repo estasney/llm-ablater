@@ -35,11 +35,13 @@ class FakeChat:
         rendered: str = "user:dummy|assistant:",
         failing_batch_size: int | None = None,
         failure: type[Exception] = ValueError,
+        failure_message: str = "generation failed",
     ) -> None:
         self.responses = responses
         self.rendered = rendered
         self.failing_batch_size = failing_batch_size
         self.failure = failure
+        self.failure_message = failure_message
         self.calls: list[tuple[int, int, str, bool]] = []
 
     @property
@@ -54,7 +56,7 @@ class FakeChat:
     ) -> list[str]:
         self.calls.append((len(prompts), batch_size, response_prefix, skip_special_tokens))
         if self.failing_batch_size is not None and batch_size >= self.failing_batch_size:
-            raise self.failure("generation failed")
+            raise self.failure(self.failure_message)
         return self.responses[response_prefix][: len(prompts)]
 
     def count_tokens(self, text: str) -> int:
@@ -103,23 +105,43 @@ def test_search_keeps_the_first_of_equal_speeds() -> None:
     assert chosen == 1, f"Expected the first batch size, got {chosen}."
 
 
+@pytest.mark.parametrize("failure_message", ["generation failed", "device busy"])
+@pytest.mark.parametrize("response_prefix", ["", "P"])
+@pytest.mark.parametrize("duration", [1.0, 0.5])
+@pytest.mark.parametrize("max_batch_size", [8, 16])
 @pytest.mark.parametrize("response", ["abcd", "a"])
 @pytest.mark.parametrize("failing_batch_size", [2, 4, 8])
 @pytest.mark.parametrize(("failure", "logged"), [(ValueError, True), (torch.OutOfMemoryError, False)])
 def test_search_stops_at_the_first_failure(
-    caplog: pytest.LogCaptureFixture, failure: type[Exception], *, logged: bool, failing_batch_size: int, response: str
+    caplog: pytest.LogCaptureFixture,
+    failure: type[Exception],
+    *,
+    logged: bool,
+    failing_batch_size: int,
+    response: str,
+    max_batch_size: int,
+    duration: float,
+    response_prefix: str,
+    failure_message: str,
 ) -> None:
     """
     Arrange: fails at a batch size with a general error or out of memory. Each size is faster.
-    Act: search up to four times that size.
+    Act: search up to the max batch size, at or above the failing size.
     Assert: picks the size below. Nothing above the failing size tried. A general error is logged with its message and no traceback. Out of memory is not logged.
     """
-    chat = FakeChat({"": [response] * failing_batch_size}, failing_batch_size=failing_batch_size, failure=failure)
-    clock = fake_clock([1.0] * (failing_batch_size.bit_length() - 1))
-    expected_log = [f"Batch size {failing_batch_size} failed: ValueError: generation failed"] if logged else []
+    chat = FakeChat(
+        {response_prefix: [response] * failing_batch_size},
+        failing_batch_size=failing_batch_size,
+        failure=failure,
+        failure_message=failure_message,
+    )
+    clock = fake_clock([duration] * (failing_batch_size.bit_length() - 1))
+    expected_log = [f"Batch size {failing_batch_size} failed: {failure.__name__}: {failure_message}"] if logged else []
 
     with caplog.at_level(logging.INFO, logger="llm_ablater.probe"):
-        chosen = search_batch_size(chat, prompts(failing_batch_size), 4 * failing_batch_size, "", lambda: next(clock))
+        chosen = search_batch_size(
+            chat, prompts(failing_batch_size), max_batch_size, response_prefix, lambda: next(clock)
+        )
     failure_log = [
         record.getMessage()
         for record in caplog.records
