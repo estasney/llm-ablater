@@ -78,13 +78,10 @@ def detect_system_role(tokenizer: ChatTokenizer) -> bool:
 
 
 def build_chat_messages(prompt: Prompt, *, system_role: bool) -> list[dict[str, str]]:
-    match (system_role, prompt.system):
-        case (_, ""):
-            return [{"role": "user", "content": prompt.user}]
-        case (True, system):
-            return [{"role": "system", "content": system}, {"role": "user", "content": prompt.user}]
-        case (False, system):
-            return [{"role": "user", "content": f"{system}\n\n{prompt.user}"}]
+    return fold_system_messages(
+        [{"role": "system", "content": prompt.system}, {"role": "user", "content": prompt.user}],
+        system_role=system_role,
+    )
 
 
 def fold_system_messages(messages: list[dict[str, str]], *, system_role: bool) -> list[dict[str, str]]:

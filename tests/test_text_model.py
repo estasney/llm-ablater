@@ -177,7 +177,7 @@ def test_system_text_leads_the_user_message_without_a_system_role() -> None:
     """
     Arrange: prompt with system message, one without.
     Act: chat with and without system role.
-    Assert: without the role, system text leads the user message. Empty system is left out.
+    Assert: without the role, system text leads the user message. Empty system stays with the role, drops without.
     """
     assert build_chat_messages(Prompt("rules", "ask"), system_role=True) == [
         {"role": "system", "content": "rules"},
@@ -186,7 +186,11 @@ def test_system_text_leads_the_user_message_without_a_system_role() -> None:
     assert build_chat_messages(Prompt("rules", "ask"), system_role=False) == [
         {"role": "user", "content": "rules\n\nask"}
     ]
-    assert build_chat_messages(Prompt("", "ask"), system_role=True) == [{"role": "user", "content": "ask"}]
+    assert build_chat_messages(Prompt("", "ask"), system_role=True) == [
+        {"role": "system", "content": ""},
+        {"role": "user", "content": "ask"},
+    ]
+    assert build_chat_messages(Prompt("", "ask"), system_role=False) == [{"role": "user", "content": "ask"}]
 
 
 def test_templates_see_a_fixed_date() -> None:
