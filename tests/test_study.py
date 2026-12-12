@@ -337,7 +337,7 @@ def test_study_logs_and_records_each_trial_with_its_baseline(
     """
     Arrange: fake model, method, two scorers with their own text.
     Act: run the trials.
-    Assert: each summary shows each score text with its baseline text. Baseline and trial lines are logged.
+    Assert: each summary shows each score text with its baseline text. Baseline line and each score line are logged.
     """
     model = ShiftModel(ShiftedOutputs())
     distance_baseline = f"{target:.{precision}f}"
@@ -361,9 +361,11 @@ def test_study_logs_and_records_each_trial_with_its_baseline(
 
     assert [trial.summary for trial in result.trials] == summaries, f"Got {result.trials}."
     assert f"Baseline scores: distance: {distance_baseline}, reported: {reported_text}" in caplog.text, caplog.text
-    assert all(f"Trial {trial.number + 1} of {n_trials}: {trial.summary}" in caplog.text for trial in result.trials), (
-        f"Got log {caplog.text}."
-    )
+    assert all(
+        f"  * distance: {trial.scores['distance'].text} (baseline {distance_baseline})" in caplog.messages
+        and f"  * reported: {reported_text} (baseline {reported_text})" in caplog.messages
+        for trial in result.trials
+    ), f"Got log {caplog.messages}."
 
 
 @pytest.mark.parametrize(
@@ -421,7 +423,10 @@ def test_study_logs_the_progress_of_each_trial(
             "* Resetting model...",
             f"* Modifying model using {method_name}...",
             "* Evaluating...",
-            f"Trial {record.number + 1} of {n_trials}: {record.summary}",
+            *[
+                f"  * {name}: {score.text} (baseline {result.baseline[name].text})"
+                for name, score in record.scores.items()
+            ],
             f"Elapsed time: {format_duration(trial_seconds * finished)}",
             *(
                 [f"Estimated remaining time: {format_duration(trial_seconds * (new_trials - finished))}"]

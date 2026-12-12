@@ -55,7 +55,11 @@ class ResponseLength:
         responses = evaluation.generate_responses(self.prompts)
         lengths = [measure_response(response, self.settings) for response in responses]
         if self.settings.print_responses:
-            log_responses(logging.getLogger(__name__), [ScoredResponse(response, None) for response in responses])
+            scored = [
+                ScoredResponse(prompt, response, None, None)
+                for prompt, response in zip(self.prompts, responses, strict=True)
+            ]
+            log_responses(logging.getLogger(__name__), scored)
         mean = sum(lengths) / len(self.prompts)
         return Score(value=mean, text=f"{mean:.1f}")
 

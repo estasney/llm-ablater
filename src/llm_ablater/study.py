@@ -218,7 +218,8 @@ def run_study[P: BaseModel](
         scores = compute_scores(scorers, model.outputs)
         trial.set_user_attr("parameters", parameters.model_dump(mode="json"))
         trial.set_user_attr("scores", {name: asdict(score) for name, score in scores.items()})
-        logger.info("Trial %d of %d: %s", trial.number + 1, config.study.n_trials, describe_scores(scores, baseline))
+        for name, score in scores.items():
+            logger.info("  * %s: %s (baseline %s)", name, score.text, baseline[name].text)
         elapsed = clock() - start
         finished = trial.number + 1 - first_trial_number
         remaining = config.study.n_trials - completed - finished
