@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
 from llm_ablater.config import Adjustable, Direction, InstanceName, name_instance
 from llm_ablater.evaluation import Evaluation
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
-from llm_ablater.scorers.responses import log_responses
+from llm_ablater.scorers.responses import ScoredResponse, log_responses
 
 
 class ResponseLengthConfig(BaseModel):
@@ -55,7 +55,11 @@ class ResponseLength:
         responses = evaluation.generate_responses(self.prompts)
         lengths = [measure_response(response, self.settings) for response in responses]
         if self.settings.print_responses:
-            log_responses(logging.getLogger(__name__), self.prompts, responses, [""] * len(responses))
+            scored = [
+                ScoredResponse(prompt, response, None, None)
+                for prompt, response in zip(self.prompts, responses, strict=True)
+            ]
+            log_responses(logging.getLogger(__name__), scored)
         return sum(lengths) / len(self.prompts)
 
 

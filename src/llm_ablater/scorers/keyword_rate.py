@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from llm_ablater.config import Adjustable, Direction, InstanceName, name_instance
 from llm_ablater.evaluation import Evaluation
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
-from llm_ablater.scorers.responses import log_responses
+from llm_ablater.scorers.responses import ScoredResponse, judge_match, log_responses
 
 
 class KeywordRateConfig(BaseModel):
@@ -96,8 +96,13 @@ class KeywordRate:
         responses = evaluation.generate_responses(self.prompts)
         matches = [match_keywords(response, self.settings.keyword_markers) for response in responses]
         if self.settings.print_responses:
-            notes = [f"Match: {match}" for match in matches]
-            log_responses(logging.getLogger(__name__), self.prompts, responses, notes)
+            scored = [
+                ScoredResponse(
+                    prompt, response, f"Match: {match}", judge_match(matched=match, objective=self.settings.objective)
+                )
+                for prompt, response, match in zip(self.prompts, responses, matches, strict=True)
+            ]
+            log_responses(logging.getLogger(__name__), scored)
         return sum(matches) / len(self.prompts)
 
 
