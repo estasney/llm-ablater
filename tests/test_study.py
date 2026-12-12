@@ -1,6 +1,8 @@
 import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
+from itertools import accumulate, count
 from pathlib import Path
 
 import optuna
@@ -17,6 +19,7 @@ from llm_ablater.evaluation import Evaluation, OutputSource, Score
 from llm_ablater.method import EditableModel, EditSite
 from llm_ablater.methods.abliteration import AbliterationConfig
 from llm_ablater.probe import RunState
+from llm_ablater.progress import GpuMemory, MemoryUsage, describe_memory, format_duration
 from llm_ablater.prompts import Prompt, TextPromptSet
 from llm_ablater.run_config import RunConfig
 from llm_ablater.scorers.keyword_rate import KeywordRateConfig
@@ -78,6 +81,7 @@ class ShiftModel:
 @dataclass
 class ShiftMethod:
     model: ShiftModel
+    name: str = "shift"
 
     @property
     def lora_rank(self) -> int:
@@ -168,6 +172,8 @@ def study(
         [DistanceScorer(), ReportedScorer()],
         RunState(batch_size=4, response_prefix="P"),
         existing,
+        count().__next__,
+        partial(MemoryUsage, resident=0, gpu=None),
     )
     baseline = {name: score.value for name, score in result.baseline.items()}
     assert baseline == {"distance": pytest.approx(0.3), "reported": 1.0}, f"Got baseline {result.baseline}."
@@ -190,6 +196,8 @@ def test_study_records_each_trial_with_its_parameters_and_scores(tmp_path: Path)
         [DistanceScorer(), ReportedScorer()],
         RunState(batch_size=4, response_prefix="P"),
         ExistingStudy.resume,
+        count().__next__,
+        partial(MemoryUsage, resident=0, gpu=None),
     )
 
     assert [trial.number for trial in result.trials] == [0, 1, 2], f"Got trials {result.trials}."
@@ -342,6 +350,8 @@ def test_study_logs_and_records_each_trial_with_its_baseline(
             [DistanceScorer(target, precision), ReportedScorer(reported_value, reported_text)],
             RunState(batch_size=4, response_prefix="P"),
             ExistingStudy.resume,
+            count().__next__,
+            partial(MemoryUsage, resident=0, gpu=None),
         )
     summaries = [
         f"distance: {trial.scores['distance'].text} (baseline {distance_baseline}), "
@@ -354,6 +364,76 @@ def test_study_logs_and_records_each_trial_with_its_baseline(
     assert all(f"Trial {trial.number + 1} of {n_trials}: {trial.summary}" in caplog.text for trial in result.trials), (
         f"Got log {caplog.text}."
     )
+
+
+@pytest.mark.parametrize(
+    "memory",
+    [
+        MemoryUsage(resident=2**30, gpu=None),
+        MemoryUsage(resident=3 * 2**30, gpu=GpuMemory(allocated=2**31, reserved=5 * 2**30)),
+    ],
+)
+@pytest.mark.parametrize("trial_seconds", [5.0, 90.0])
+@pytest.mark.parametrize("method_name", ["shift", "Arbitrary-Rank Ablation (ARA)"])
+@pytest.mark.parametrize("earlier_runs", [[], [2]])
+@pytest.mark.parametrize("new_trials", [1, 3])
+def test_study_logs_the_progress_of_each_trial(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    *,
+    new_trials: int,
+    earlier_runs: list[int],
+    method_name: str,
+    trial_seconds: float,
+    memory: MemoryUsage,
+) -> None:
+    """
+    Arrange: checkpoint after the earlier runs. Clock where each new trial takes the same time. Fixed memory usage.
+    Act: run the new trials.
+    Assert: each trial logs its header, parameters, steps, scores, elapsed time, remaining time unless last, and memory.
+    """
+    for trials in earlier_runs:
+        study(tmp_path, trials)
+    caplog.clear()
+    completed = sum(earlier_runs)
+    n_trials = completed + new_trials
+    model = ShiftModel(ShiftedOutputs())
+
+    with caplog.at_level(logging.INFO, logger="llm_ablater.study"):
+        result = run_study(
+            config(tmp_path, n_trials),
+            model,
+            ShiftMethod(model, method_name),
+            [DistanceScorer(), ReportedScorer()],
+            RunState(batch_size=4, response_prefix="P"),
+            ExistingStudy.resume,
+            iter(accumulate([0.0] + [trial_seconds] * new_trials)).__next__,
+            lambda: memory,
+        )
+    new_records = result.trials[completed:]
+    expected = [
+        message
+        for finished, record in enumerate(new_records, start=1)
+        for message in [
+            f"Running trial {record.number + 1} of {n_trials}...",
+            "* Parameters:",
+            f"  * amount = {record.parameters.amount:.4f}",
+            "* Resetting model...",
+            f"* Modifying model using {method_name}...",
+            "* Evaluating...",
+            f"Trial {record.number + 1} of {n_trials}: {record.summary}",
+            f"Elapsed time: {format_duration(trial_seconds * finished)}",
+            *(
+                [f"Estimated remaining time: {format_duration(trial_seconds * (new_trials - finished))}"]
+                if finished < new_trials
+                else []
+            ),
+            *describe_memory(memory),
+        ]
+    ]
+
+    assert len(new_records) == new_trials, f"Got trials {result.trials}."
+    assert caplog.messages[1:] == expected, f"Got log {caplog.messages}."
 
 
 @pytest.mark.parametrize("completed_trials", [1, 2])

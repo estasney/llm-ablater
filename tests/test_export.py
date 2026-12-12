@@ -10,14 +10,13 @@ from llm_ablater.export import (
     build_model_card,
     export_adapter,
     export_merged,
-    flatten_parameters,
     is_hub_model,
     load_base_card,
     render_card_intro,
 )
 from llm_ablater.methods.abliteration import AbliterationParameters, WeightDistribution
 from llm_ablater.run_config import RunConfig
-from llm_ablater.study import TrialRecord
+from llm_ablater.study import TrialRecord, flatten_parameters
 
 BASE_CARD = "---\nlicense: apache-2.0\ntags:\n- chat\n---\n# Base model\n\nAbout the base model.\n"
 

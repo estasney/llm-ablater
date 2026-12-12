@@ -1,10 +1,11 @@
 """Parameter search. Each trial edits, scores and records."""
 
 import logging
+from collections.abc import Callable
 from dataclasses import asdict
 from enum import Enum
 from pathlib import Path
-from typing import Protocol, assert_never
+from typing import Protocol, assert_never, cast
 
 import optuna
 from optuna import Trial
@@ -19,6 +20,7 @@ from llm_ablater.config import Direction, ResumeCheck
 from llm_ablater.evaluation import Evaluation, OutputSource, Score, Scorer
 from llm_ablater.method import EditableModel, Method
 from llm_ablater.probe import RunState
+from llm_ablater.progress import MemoryUsage, describe_memory, format_duration
 from llm_ablater.run_config import RunConfig
 
 
@@ -148,6 +150,20 @@ def read_stored_scores(trial: FrozenTrial) -> dict[str, Score]:
         raise ValueError(f"trial {trial.number} holds scores from an older version. Restart the study.") from error
 
 
+def flatten_parameters(values: dict[str, object], prefix: str = "") -> dict[str, str]:
+    """Nested names join with `.`. Floats show four decimals."""
+    rows: dict[str, str] = {}
+    for name, value in values.items():
+        match value:
+            case dict():
+                rows.update(flatten_parameters(cast(dict[str, object], value), f"{prefix}{name}."))
+            case float():
+                rows[f"{prefix}{name}"] = f"{value:.4f}"
+            case _:
+                rows[f"{prefix}{name}"] = f"{value}"
+    return rows
+
+
 def describe_scores(scores: dict[str, Score], baseline: dict[str, Score]) -> str:
     return ", ".join(f"{name}: {score.text} (baseline {baseline[name].text})" for name, score in scores.items())
 
@@ -159,22 +175,14 @@ def run_study[P: BaseModel](
     scorers: list[Scorer],
     state: RunState,
     existing: ExistingStudy,
+    clock: Callable[[], float],
+    read_memory: Callable[[], MemoryUsage],
 ) -> StudyResult[P]:
     logger = logging.getLogger(__name__)
     objectives = [scorer for scorer in scorers if scorer.objective is not None]
     model.reset_adapters()
     baseline = compute_scores(scorers, model.outputs)
     logger.info("Baseline scores: %s", ", ".join(f"{name}: {score.text}" for name, score in baseline.items()))
-
-    def score_trial(trial: Trial) -> tuple[float, ...]:
-        model.reset_adapters()
-        parameters = method.suggest_parameters(trial, model)
-        method.apply_parameters(model, parameters)
-        scores = compute_scores(scorers, model.outputs)
-        trial.set_user_attr("parameters", parameters.model_dump(mode="json"))
-        trial.set_user_attr("scores", {name: asdict(score) for name, score in scores.items()})
-        logger.info("Trial %d of %d: %s", trial.number + 1, config.study.n_trials, describe_scores(scores, baseline))
-        return tuple(scores[scorer.name].value for scorer in objectives)
 
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     study = optuna.create_study(
@@ -193,6 +201,34 @@ def run_study[P: BaseModel](
     study.set_user_attr("run_state", asdict(state))
     study.set_user_attr("finished", value=False)
     completed = len(study.get_trials(states=(TrialState.COMPLETE,)))
+    first_trial_number = len(study.trials)
+    start = clock()
+
+    def score_trial(trial: Trial) -> tuple[float, ...]:
+        logger.info("Running trial %d of %d...", trial.number + 1, config.study.n_trials)
+        parameters = method.suggest_parameters(trial, model)
+        logger.info("* Parameters:")
+        for name, value in flatten_parameters(parameters.model_dump(mode="json")).items():
+            logger.info("  * %s = %s", name, value)
+        logger.info("* Resetting model...")
+        model.reset_adapters()
+        logger.info("* Modifying model using %s...", method.name)
+        method.apply_parameters(model, parameters)
+        logger.info("* Evaluating...")
+        scores = compute_scores(scorers, model.outputs)
+        trial.set_user_attr("parameters", parameters.model_dump(mode="json"))
+        trial.set_user_attr("scores", {name: asdict(score) for name, score in scores.items()})
+        logger.info("Trial %d of %d: %s", trial.number + 1, config.study.n_trials, describe_scores(scores, baseline))
+        elapsed = clock() - start
+        finished = trial.number + 1 - first_trial_number
+        remaining = config.study.n_trials - completed - finished
+        logger.info("Elapsed time: %s", format_duration(elapsed))
+        if remaining > 0:
+            logger.info("Estimated remaining time: %s", format_duration(elapsed / finished * remaining))
+        for line in describe_memory(read_memory()):
+            logger.info("%s", line)
+        return tuple(scores[scorer.name].value for scorer in objectives)
+
     study.optimize(score_trial, n_trials=max(config.study.n_trials - completed, 0))
     if len(study.get_trials(states=(TrialState.COMPLETE,))) >= config.study.n_trials:
         study.set_user_attr("finished", value=True)

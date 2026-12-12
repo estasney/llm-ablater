@@ -13,10 +13,10 @@ from typing import Protocol, assert_never
 from pydantic import BaseModel
 
 from llm_ablater.evaluation import Score
-from llm_ablater.export import ExportKind, flatten_parameters
+from llm_ablater.export import ExportKind
 from llm_ablater.quantization import NoQuantization
 from llm_ablater.run_config import RunConfig
-from llm_ablater.study import CheckpointStatus, ExistingStudy
+from llm_ablater.study import CheckpointStatus, ExistingStudy, flatten_parameters
 
 
 class ModelAction(Enum):

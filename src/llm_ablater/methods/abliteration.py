@@ -82,6 +82,10 @@ class Abliteration:
         self.seed = seed
 
     @property
+    def name(self) -> str:
+        return "Abliteration"
+
+    @property
     def lora_rank(self) -> int:
         match self.settings.row_normalization:
             case RowNormalization.full:
