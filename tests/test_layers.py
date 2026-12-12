@@ -13,13 +13,14 @@ def decoder(layers: Module) -> Module:
 
 
 def build_tree(paths: list[str]) -> Module:
-    """One module per dotted name. Leaves are plain modules, like Linear."""
+    """One module per dotted name. Leaves are plain modules, like Linear. A parent of numbered names is a ModuleList."""
     root = Module()
     for path in paths:
         node = root
-        for name in path.split("."):
+        names = path.split(".")
+        for name, child in zip(names, [*names[1:], ""], strict=True):
             if not hasattr(node, name):
-                node.add_module(name, Module())
+                node.add_module(name, ModuleList() if child.isdigit() else Module())
             node = node.get_submodule(name)
     return root
 
@@ -31,12 +32,12 @@ def build_layers(layers: list[list[str]]) -> ModuleList:
 def test_llama_layout_gives_attention_and_mlp_paths() -> None:
     """
     Arrange: two decoder layers at `model.layers`.
-    Act: Llama layer paths.
+    Act: layer paths.
     Assert: attention output and MLP down projection per layer.
     """
     layers = build_layers([["self_attn.o_proj", "mlp.down_proj"]] * 2)
 
-    paths = find_layer_paths(decoder(layers), "llama")
+    paths = find_layer_paths(decoder(layers))
 
     assert paths[1] == {
         "attn.o_proj": ["model.layers.1.self_attn.o_proj"],
@@ -48,7 +49,7 @@ def test_llama_layout_gives_attention_and_mlp_paths() -> None:
 def test_qwen4_moe_hybrid_layers_give_their_own_attention_and_the_shared_expert() -> None:
     """
     Arrange: vision-language tree with a linear and a full attention layer, fused experts and a shared expert.
-    Act: Qwen4 MoE paths.
+    Act: layer paths.
     Assert: each layer's attention and shared expert. Fused experts left out.
     """
     root = build_tree(["model.language_model"])
@@ -62,7 +63,7 @@ def test_qwen4_moe_hybrid_layers_give_their_own_attention_and_the_shared_expert(
     for layer in layers:
         layer.get_submodule("mlp.experts").register_parameter("down_proj", Parameter(torch.zeros(4, 2, 2)))
 
-    paths = find_layer_paths(root, "qwen4_moe")
+    paths = find_layer_paths(root)
 
     prefix = "model.language_model.layers"
     assert paths == [
@@ -78,53 +79,63 @@ def test_qwen4_moe_hybrid_layers_give_their_own_attention_and_the_shared_expert(
 
 
 @pytest.mark.parametrize(
-    ("model_type", "layers", "expected"),
+    ("layers", "expected"),
     [
-        (
-            "deepseek_v3",
+        pytest.param(
             [["self_attn.o_proj", "mlp.down_proj"], ["self_attn.o_proj", "mlp.shared_experts.down_proj"]],
             [
                 {"attn.o_proj": ["self_attn.o_proj"], "mlp.down_proj": ["mlp.down_proj"]},
                 {"attn.o_proj": ["self_attn.o_proj"], "mlp.down_proj": ["mlp.shared_experts.down_proj"]},
             ],
+            id="deepseek_v3",
         ),
-        (
-            "deepseek_v4",
+        pytest.param(
             [["self_attn.o_b_proj", "mlp.shared_experts.down_proj"]],
             [{"attn.o_proj": ["self_attn.o_b_proj"], "mlp.down_proj": ["mlp.shared_experts.down_proj"]}],
+            id="deepseek_v4",
         ),
-        (
-            "lfm3",
+        pytest.param(
             [["conv.out_proj", "feed_forward.w2"], ["self_attn.o_proj", "feed_forward.w2"]],
             [
                 {"attn.o_proj": ["conv.out_proj"], "mlp.down_proj": ["feed_forward.w2"]},
                 {"attn.o_proj": ["self_attn.o_proj"], "mlp.down_proj": ["feed_forward.w2"]},
             ],
+            id="lfm3",
         ),
-        (
-            "granitemoehybrid",
+        pytest.param(
             [["mamba.out_proj", "shared_mlp.output_linear"], ["self_attn.o_proj", "shared_mlp.output_linear"]],
             [
                 {"mlp.down_proj": ["shared_mlp.output_linear"]},
                 {"attn.o_proj": ["self_attn.o_proj"], "mlp.down_proj": ["shared_mlp.output_linear"]},
             ],
+            id="granitemoehybrid",
         ),
-        (
-            "gpt_oss",
+        pytest.param(
             [["self_attn.o_proj", "mlp.experts"]],
             [{"attn.o_proj": ["self_attn.o_proj"]}],
+            id="gpt_oss",
+        ),
+        pytest.param(
+            [["self_attn.o_proj", "block_sparse_moe.experts.0.w2", "block_sparse_moe.experts.1.w2"]],
+            [
+                {
+                    "attn.o_proj": ["self_attn.o_proj"],
+                    "mlp.down_proj": ["block_sparse_moe.experts.0.w2", "block_sparse_moe.experts.1.w2"],
+                }
+            ],
+            id="expert_list",
         ),
     ],
 )
 def test_families_give_the_modules_each_layer_has(
-    model_type: str, layers: list[list[str]], expected: list[dict[str, list[str]]]
+    layers: list[list[str]], expected: list[dict[str, list[str]]]
 ) -> None:
     """
     Arrange: decoder holding one family's modules.
-    Act: paths for family.
+    Act: paths.
     Assert: only held candidates, by component.
     """
-    paths = find_layer_paths(decoder(build_layers(layers)), model_type)
+    paths = find_layer_paths(decoder(build_layers(layers)))
 
     full = [
         {component: [f"model.layers.{index}.{name}" for name in names] for component, names in layer.items()}
@@ -135,23 +146,23 @@ def test_families_give_the_modules_each_layer_has(
 
 def test_layer_without_editable_module_fails() -> None:
     """
-    Arrange: Qwen3 whose second layer has no known module.
+    Arrange: decoder whose second layer has no known module.
     Act: paths.
     Assert: fails by index.
     """
     layers = build_layers([["self_attn.o_proj", "mlp.down_proj"], ["mixer.out"]])
 
-    with pytest.raises(ValueError, match="layer 1 of 'qwen3'"):
-        find_layer_paths(decoder(layers), "qwen3")
+    with pytest.raises(ValueError, match="layer 1 has no editable module"):
+        find_layer_paths(decoder(layers))
 
 
-def test_unknown_model_type_and_wrong_layer_list_fail() -> None:
+def test_missing_and_wrong_layer_list_fail() -> None:
     """
-    Arrange: layer list is plain module.
-    Act: paths for unknown type, then Llama.
-    Assert: unknown fails by name. Plain module fails, not ModuleList.
+    Arrange: network with no layer list, then layer list is plain module.
+    Act: paths.
+    Assert: missing list fails by path. Plain module fails, not ModuleList.
     """
-    with pytest.raises(ValueError, match="'unknown'"):
-        find_layer_paths(decoder(ModuleList()), "unknown")
+    with pytest.raises(ValueError, match=r"model\.layers"):
+        find_layer_paths(Module())
     with pytest.raises(TypeError, match="ModuleList"):
-        find_layer_paths(decoder(Module()), "llama")
+        find_layer_paths(decoder(Module()))
