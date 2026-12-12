@@ -2,7 +2,55 @@ from enum import Enum
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    NonNegativeInt,
+    PositiveInt,
+    SerializationInfo,
+    SerializerFunctionWrapHandler,
+    WrapSerializer,
+)
+from pydantic.json_schema import GenerateJsonSchema, JsonSchemaValue
+from pydantic_core.core_schema import ComputedField, CoreSchema, DataclassField, ModelField, TypedDictField
+
+
+class ResumeCheck:
+    pass
+
+
+def hide_from_resume_check(value: object, handler: SerializerFunctionWrapHandler, info: SerializationInfo) -> object:
+    match info.context:
+        case ResumeCheck():
+            return None
+        case _:
+            return handler(value)
+
+
+type Adjustable[T] = Annotated[T, WrapSerializer(hide_from_resume_check)]
+
+
+type CoreSchemaOrField = CoreSchema | ModelField | DataclassField | TypedDictField | ComputedField
+
+
+def drop_adjustable_ref(schema: CoreSchemaOrField) -> CoreSchemaOrField:
+    match schema:
+        case {"ref": str(), "serialization": {"function": function}} if function is hide_from_resume_check:
+            inlined = schema.copy()
+            del inlined["ref"]
+            return inlined
+        case _:
+            return schema
+
+
+class InlineAdjustable(GenerateJsonSchema):
+    def generate_inner(self, schema: CoreSchemaOrField) -> JsonSchemaValue:
+        return super().generate_inner(drop_adjustable_ref(schema))
+
+    def field_title_should_be_set(self, schema: CoreSchemaOrField) -> bool:
+        return super().field_title_should_be_set(drop_adjustable_ref(schema))
 
 
 class Direction(Enum):
@@ -66,7 +114,7 @@ class GenerationConfig(BaseModel):
 class StudyConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    n_trials: PositiveInt = 100
+    n_trials: Adjustable[PositiveInt] = 100
     n_startup_trials: NonNegativeInt = Field(default=30, description="Random trials before TPE.")
     seed: int = 0
     checkpoint_dir: Path = Path("checkpoints")

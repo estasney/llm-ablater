@@ -18,6 +18,7 @@ from llm_ablater.methods.abliteration import AbliterationConfig
 from llm_ablater.probe import RunState
 from llm_ablater.prompts import Prompt, TextPromptSet
 from llm_ablater.run_config import RunConfig
+from llm_ablater.scorers.keyword_rate import KeywordRateConfig
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig
 from llm_ablater.study import (
     CheckpointStatus,
@@ -121,7 +122,12 @@ class ReportedScorer:
 
 
 def config(
-    checkpoints: Path, n_trials: int, objective: Direction | None = Direction.minimize, seed: int = 0
+    checkpoints: Path,
+    n_trials: int,
+    objective: Direction | None = Direction.minimize,
+    seed: int = 0,
+    *,
+    print_responses: bool = False,
 ) -> RunConfig:
     """Prompt files are never read. The study gets model, method and scorers directly."""
     prompts = TextPromptSet(source=Path("prompts.txt"))
@@ -129,16 +135,24 @@ def config(
         model=ModelConfig(id="owner/model"),
         study=StudyConfig(n_trials=n_trials, n_startup_trials=1, seed=seed, checkpoint_dir=checkpoints),
         method=AbliterationConfig(good_prompts=prompts, bad_prompts=prompts),
-        scorers=[KLDivergenceConfig(prompts=prompts, objective=objective)],
+        scorers=[
+            KLDivergenceConfig(prompts=prompts, objective=objective),
+            KeywordRateConfig(prompts=prompts, print_responses=print_responses, objective=None),
+        ],
     )
 
 
 def study(
-    checkpoints: Path, n_trials: int, existing: ExistingStudy = ExistingStudy.resume, seed: int = 0
+    checkpoints: Path,
+    n_trials: int,
+    existing: ExistingStudy = ExistingStudy.resume,
+    seed: int = 0,
+    *,
+    print_responses: bool = False,
 ) -> list[tuple[int, float]]:
     model = ShiftModel(ShiftedOutputs())
     result = run_study(
-        config(checkpoints, n_trials, seed=seed),
+        config(checkpoints, n_trials, seed=seed, print_responses=print_responses),
         model,
         ShiftMethod(model),
         [DistanceScorer(), ReportedScorer()],
@@ -254,3 +268,34 @@ def test_checkpoint_status_tells_finished_from_interrupted(tmp_path: Path) -> No
     interrupted = read_checkpoint_status(config(tmp_path, 1))
 
     assert (absent, finished, interrupted) == (None, CheckpointStatus.finished, CheckpointStatus.interrupted)
+
+
+def test_resume_accepts_changed_adjustable_fields(tmp_path: Path) -> None:
+    """
+    Arrange: checkpoint, one trial, responses not printed.
+    Act: resume with two trials and printed responses.
+    Assert: two trials. First unchanged.
+    """
+    first = study(tmp_path, 1)
+
+    resumed = study(tmp_path, 2, print_responses=True)
+
+    assert resumed[:1] == first, f"Got {resumed}, first run {first}."
+    assert [number for number, _ in resumed] == [0, 1], f"Got trials {resumed}."
+
+
+def test_resume_accepts_a_stored_config_that_holds_adjustable_fields(tmp_path: Path) -> None:
+    """
+    Arrange: checkpoint whose stored config holds `print_responses`, as older versions stored it.
+    Act: read for resume with responses printed.
+    Assert: gives the stored state.
+    """
+    study(tmp_path, 1)
+    path = config(tmp_path, 1).checkpoint_path
+    storage = JournalStorage(JournalFileBackend(str(path), lock_obj=JournalFileOpenLock(str(path))))
+    stored = config(tmp_path, 1).model_dump_json(exclude={"study": {"n_trials"}})
+    storage.set_study_user_attr(storage.get_study_id_from_name("llm-ablater"), "config", stored)
+
+    resumed = read_run_state(config(tmp_path, 1, print_responses=True), ExistingStudy.resume)
+
+    assert resumed == RunState(batch_size=4, response_prefix="P"), f"Got {resumed}."

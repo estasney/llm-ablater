@@ -9,13 +9,13 @@ import transformers
 import typer
 import yaml
 from optuna.exceptions import ExperimentalWarning
-from pydantic.json_schema import GenerateJsonSchema
 from rich.logging import RichHandler
 
 from llm_ablater.cli.dependent_typer import DependentTyper
 from llm_ablater.cli.deps import BackendDep, ConsoleDep, PrompterDep
 from llm_ablater.cli.menu import MenuChoices, ModelAction, run_menu
 from llm_ablater.cli.yaml_files import reading_yaml_file
+from llm_ablater.config import InlineAdjustable
 from llm_ablater.export import ExportKind
 from llm_ablater.run_config import RunConfig
 from llm_ablater.study import ExistingStudy
@@ -113,5 +113,8 @@ def eval_command(
 
 @app.command("schema", help="Print the JSON schema of run config files.")
 def print_config_schema() -> None:
-    schema = {"$schema": GenerateJsonSchema.schema_dialect, **RunConfig.model_json_schema()}
+    schema = {
+        "$schema": InlineAdjustable.schema_dialect,
+        **RunConfig.model_json_schema(schema_generator=InlineAdjustable),
+    }
     typer.echo(json.dumps(schema, indent=2))

@@ -13,9 +13,9 @@ from optuna.storages import JournalStorage
 from optuna.storages.journal import JournalFileBackend, JournalFileOpenLock
 from optuna.study import StudyDirection
 from optuna.trial import FrozenTrial, TrialState
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 
-from llm_ablater.config import Direction
+from llm_ablater.config import Direction, ResumeCheck
 from llm_ablater.evaluation import Evaluation, OutputSource, Scorer
 from llm_ablater.method import EditableModel, Method
 from llm_ablater.probe import RunState
@@ -43,9 +43,12 @@ class CheckpointStatus(Enum):
     interrupted = "interrupted"
 
 
-def dump_resumable_config(config: RunConfig) -> str:
-    """A resume must match this. The trial count may grow."""
-    return config.model_dump_json(exclude={"study": {"n_trials"}})
+def matches_stored_config(stored: str, config: RunConfig) -> bool:
+    try:
+        stored_config = RunConfig.model_validate_json(stored)
+    except ValidationError:
+        return False
+    return stored_config.model_dump_json(context=ResumeCheck()) == config.model_dump_json(context=ResumeCheck())
 
 
 def read_checkpoint_status(config: RunConfig) -> CheckpointStatus | None:
@@ -88,7 +91,7 @@ def open_storage(path: Path, existing: ExistingStudy, config: RunConfig) -> Jour
         return storage
     match existing:
         case ExistingStudy.resume:
-            if studies[0].user_attrs["config"] != dump_resumable_config(config):
+            if not matches_stored_config(studies[0].user_attrs["config"], config):
                 raise ValueError(f"{path} holds a study with a different config. Restart it, or use its config.")
             return storage
         case ExistingStudy.restart:
@@ -115,7 +118,7 @@ def read_run_state(config: RunConfig, existing: ExistingStudy) -> RunState | Non
                 "run_state": {"batch_size": int() as batch_size, "response_prefix": str() as response_prefix},
             },
             *_,
-        ] if stored_config == dump_resumable_config(config):
+        ] if matches_stored_config(stored_config, config):
             logging.getLogger(__name__).info(
                 "Reusing the stored batch size %d and response prefix %r", batch_size, response_prefix
             )
@@ -174,7 +177,7 @@ def run_study[P: BaseModel](
             seed=config.study.seed,
         ),
     )
-    study.set_user_attr("config", dump_resumable_config(config))
+    study.set_user_attr("config", config.model_dump_json())
     study.set_user_attr("run_state", asdict(state))
     study.set_user_attr("finished", value=False)
     completed = len(study.get_trials(states=(TrialState.COMPLETE,)))
