@@ -449,7 +449,7 @@ def attach_adapters(
 
     The PEFT model is returned too, for export.
     """
-    paths = find_layer_paths(network, network.config.model_type)
+    paths = find_layer_paths(network)
     config = LoraConfig(
         r=lora_rank,
         lora_alpha=lora_rank,
@@ -542,6 +542,6 @@ def build_module_io_reader(network: PreTrainedModel, text: TextModel) -> ModuleI
         text,
         [
             {component: [network.get_submodule(path) for path in group] for component, group in layer.items()}
-            for layer in find_layer_paths(network, network.config.model_type)
+            for layer in find_layer_paths(network)
         ],
     )
