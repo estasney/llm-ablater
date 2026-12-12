@@ -16,7 +16,8 @@ app = typer.Typer(name="classifier", no_args_is_help=True)
 
 @app.callback()
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.getLogger("classifier").setLevel(logging.INFO)
 
 
 def read_config(path: Path) -> TrainConfig:

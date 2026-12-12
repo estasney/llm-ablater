@@ -25,10 +25,11 @@ app = DependentTyper(name="llm-ablater", no_args_is_help=True)
 
 @app.callback()
 def main() -> None:
-    """Route library logs through rich. Silence the warnings Heretic silences."""
+    """Route logs through rich. Show INFO from this package and WARNING from libraries. Silence the warnings Heretic silences."""
     logging.basicConfig(
-        level=logging.INFO, format="%(message)s", datefmt="[%X]", handlers=[RichHandler(rich_tracebacks=True)]
+        level=logging.WARNING, format="%(message)s", datefmt="[%X]", handlers=[RichHandler(rich_tracebacks=True)]
     )
+    logging.getLogger("llm_ablater").setLevel(logging.INFO)
     transformers.logging.set_verbosity_error()
     logging.getLogger("lm_eval").setLevel(logging.ERROR)
     optuna.logging.set_verbosity(optuna.logging.WARNING)
