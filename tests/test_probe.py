@@ -34,10 +34,12 @@ class FakeChat:
         *,
         rendered: str = "user:dummy|assistant:",
         failing_batch_size: int | None = None,
+        failure: type[Exception] = ValueError,
     ) -> None:
         self.responses = responses
         self.rendered = rendered
         self.failing_batch_size = failing_batch_size
+        self.failure = failure
         self.calls: list[tuple[int, int, str, bool]] = []
 
     @property
@@ -52,7 +54,7 @@ class FakeChat:
     ) -> list[str]:
         self.calls.append((len(prompts), batch_size, response_prefix, skip_special_tokens))
         if self.failing_batch_size is not None and batch_size >= self.failing_batch_size:
-            raise ValueError("generation failed")
+            raise self.failure("generation failed")
         return self.responses[response_prefix][: len(prompts)]
 
     def count_tokens(self, text: str) -> int:
@@ -119,14 +121,30 @@ def test_search_stops_at_the_first_failure(caplog: pytest.LogCaptureFixture) -> 
     assert all(record.exc_info is None for record in caplog.records), "Expected no traceback in the log."
 
 
-def test_search_raises_when_batch_size_one_fails() -> None:
+def test_search_logs_out_of_memory_without_its_error_text(caplog: pytest.LogCaptureFixture) -> None:
+    chat = FakeChat({"": ["abcd"] * 4}, failing_batch_size=4, failure=torch.OutOfMemoryError)
+    clock = fake_clock([1.0, 1.0])
+
+    with caplog.at_level(logging.INFO, logger="llm_ablater.probe"):
+        chosen = search_batch_size(chat, prompts(4), 16, "", lambda: next(clock))
+
+    assert chosen == 2, f"Expected batch size 2, got {chosen}."
+    assert max(call[1] for call in chat.calls) == 4, f"Got calls {chat.calls}."
+    assert "Batch size 4 ran out of memory" in caplog.text, f"Got log {caplog.text}."
+    assert "generation failed" not in caplog.text, f"Expected no error text, got {caplog.text}."
+    assert all(record.levelno < logging.WARNING for record in caplog.records), f"Got log {caplog.text}."
+    assert all(record.exc_info is None for record in caplog.records), "Expected no traceback in the log."
+
+
+@pytest.mark.parametrize("failure", [ValueError, torch.OutOfMemoryError])
+def test_search_raises_when_batch_size_one_fails(failure: type[Exception]) -> None:
     """
     Arrange: fails at every size.
     Act: search.
     Assert: raises.
     """
-    with pytest.raises(ValueError, match="generation failed"):
-        search_batch_size(FakeChat({}, failing_batch_size=1), prompts(1), 8, "", lambda: 0.0)
+    with pytest.raises(failure, match="generation failed"):
+        search_batch_size(FakeChat({}, failing_batch_size=1, failure=failure), prompts(1), 8, "", lambda: 0.0)
 
 
 @pytest.mark.parametrize(
