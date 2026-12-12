@@ -1032,6 +1032,20 @@
           "format": "path",
           "title": "Checkpoint Dir",
           "type": "string"
+        },
+        "responses_dir": {
+          "anyOf": [
+            {
+              "format": "path",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Folder for scored responses, one JSONL file per model. Unset stores none.",
+          "title": "Responses Dir"
         }
       },
       "title": "StudyConfig",
@@ -1138,7 +1152,8 @@
         "n_trials": 100,
         "n_startup_trials": 30,
         "seed": 0,
-        "checkpoint_dir": "checkpoints"
+        "checkpoint_dir": "checkpoints",
+        "responses_dir": null
       }
     },
     "quantization": {

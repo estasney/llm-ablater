@@ -1,6 +1,6 @@
 from enum import Enum
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from pydantic import (
     AfterValidator,
@@ -12,6 +12,7 @@ from pydantic import (
     SerializationInfo,
     SerializerFunctionWrapHandler,
     WrapSerializer,
+    model_validator,
 )
 from pydantic.json_schema import GenerateJsonSchema, JsonSchemaValue
 from pydantic_core.core_schema import ComputedField, CoreSchema, DataclassField, ModelField, TypedDictField
@@ -118,3 +119,14 @@ class StudyConfig(BaseModel):
     n_startup_trials: NonNegativeInt = Field(default=30, description="Random trials before TPE.")
     seed: int = 0
     checkpoint_dir: Path = Path("checkpoints")
+    responses_dir: Adjustable[Path | None] = Field(
+        default=None,
+        description="Folder for scored responses, one JSONL file per model. Unset stores none.",
+    )
+
+    @model_validator(mode="after")
+    def keep_responses_apart(self) -> Self:
+        """Both folders name files by model, so one folder would append rows to the checkpoint."""
+        if self.responses_dir is not None and self.responses_dir.resolve() == self.checkpoint_dir.resolve():
+            raise ValueError("responses_dir must differ from checkpoint_dir")
+        return self
