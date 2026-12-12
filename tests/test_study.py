@@ -94,8 +94,12 @@ class ShiftMethod:
         self.model.state.amount = parameters.amount
 
 
+@dataclass(frozen=True)
 class DistanceScorer:
-    """Distance of the shift from 0.3. Lower is better."""
+    """Distance of the shift from the target. Lower is better. Text shows `precision` decimals."""
+
+    target: float = 0.3
+    precision: int = 2
 
     @property
     def name(self) -> str:
@@ -106,11 +110,15 @@ class DistanceScorer:
         return Direction.minimize
 
     def compute_score(self, evaluation: Evaluation) -> Score:
-        distance = abs(evaluation.compute_logits((Prompt("", "x"),)).item() - 0.3)
-        return Score(value=distance, text=f"{distance:.2f}")
+        distance = abs(evaluation.compute_logits((Prompt("", "x"),)).item() - self.target)
+        return Score(value=distance, text=f"{distance:.{self.precision}f}")
 
 
+@dataclass(frozen=True)
 class ReportedScorer:
+    value: float = 1.0
+    text: str = "one"
+
     @property
     def name(self) -> str:
         return "reported"
@@ -120,7 +128,7 @@ class ReportedScorer:
         return None
 
     def compute_score(self, evaluation: Evaluation) -> Score:
-        return Score(value=1.0, text="one")
+        return Score(value=self.value, text=self.text)
 
 
 def config(
@@ -304,48 +312,75 @@ def test_resume_accepts_a_stored_config_that_holds_adjustable_fields(tmp_path: P
     assert resumed == RunState(batch_size=4, response_prefix="P"), f"Got {resumed}."
 
 
-def test_study_logs_and_records_each_trial_with_its_baseline(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+@pytest.mark.parametrize(("reported_value", "reported_text"), [(1.0, "one"), (2.5, "fixed")])
+@pytest.mark.parametrize("precision", [2, 4])
+@pytest.mark.parametrize("target", [0.3, 0.7])
+@pytest.mark.parametrize("n_trials", [1, 3])
+def test_study_logs_and_records_each_trial_with_its_baseline(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    *,
+    n_trials: int,
+    target: float,
+    precision: int,
+    reported_value: float,
+    reported_text: str,
+) -> None:
     """
     Arrange: fake model, method, two scorers with their own text.
-    Act: one trial.
-    Assert: summary shows each score text with its baseline text. Baseline and trial lines are logged.
+    Act: run the trials.
+    Assert: each summary shows each score text with its baseline text. Baseline and trial lines are logged.
     """
     model = ShiftModel(ShiftedOutputs())
+    distance_baseline = f"{target:.{precision}f}"
 
     with caplog.at_level(logging.INFO, logger="llm_ablater.study"):
         result = run_study(
-            config(tmp_path, 1),
+            config(tmp_path, n_trials),
             model,
             ShiftMethod(model),
-            [DistanceScorer(), ReportedScorer()],
+            [DistanceScorer(target, precision), ReportedScorer(reported_value, reported_text)],
             RunState(batch_size=4, response_prefix="P"),
             ExistingStudy.resume,
         )
-    trial = result.trials[0]
-    distance = trial.scores["distance"].text
+    summaries = [
+        f"distance: {trial.scores['distance'].text} (baseline {distance_baseline}), "
+        f"reported: {reported_text} (baseline {reported_text})"
+        for trial in result.trials
+    ]
 
-    assert trial.summary == f"distance: {distance} (baseline 0.30), reported: one (baseline one)", trial.summary
-    assert "Baseline scores: distance: 0.30, reported: one" in caplog.text, f"Got log {caplog.text}."
-    assert f"Trial 1 of 1: {trial.summary}" in caplog.text, f"Got log {caplog.text}."
+    assert [trial.summary for trial in result.trials] == summaries, f"Got {result.trials}."
+    assert f"Baseline scores: distance: {distance_baseline}, reported: {reported_text}" in caplog.text, caplog.text
+    assert all(f"Trial {trial.number + 1} of {n_trials}: {trial.summary}" in caplog.text for trial in result.trials), (
+        f"Got log {caplog.text}."
+    )
 
 
-def test_resume_of_a_checkpoint_with_float_scores_asks_for_a_restart(tmp_path: Path) -> None:
+@pytest.mark.parametrize("completed_trials", [1, 2])
+@pytest.mark.parametrize(("stored_distance", "stored_reported"), [(0.2, 1.0), (0.6, 3.0)])
+@pytest.mark.parametrize("amount", [0.5, 0.9])
+def test_resume_of_a_checkpoint_with_float_scores_asks_for_a_restart(
+    tmp_path: Path, *, amount: float, stored_distance: float, stored_reported: float, completed_trials: int
+) -> None:
     """
-    Arrange: checkpoint, one trial. Add a trial with float scores, as an older version stored them.
-    Act: resume.
+    Arrange: checkpoint with trials. Add a trial with float scores, as an older version stored them.
+    Act: resume with a trial count that includes the added trial.
     Assert: raises and asks for a restart.
     """
-    study(tmp_path, 1)
-    path = config(tmp_path, 1).checkpoint_path
+    study(tmp_path, completed_trials)
+    path = config(tmp_path, completed_trials).checkpoint_path
     storage = JournalStorage(JournalFileBackend(str(path), lock_obj=JournalFileOpenLock(str(path))))
     optuna.load_study(study_name="llm-ablater", storage=storage).add_trial(
         optuna.trial.create_trial(
-            params={"amount": 0.5},
+            params={"amount": amount},
             distributions={"amount": optuna.distributions.FloatDistribution(0.0, 1.0)},
-            value=0.2,
-            user_attrs={"parameters": {"amount": 0.5}, "scores": {"distance": 0.2, "reported": 1.0}},
+            value=stored_distance,
+            user_attrs={
+                "parameters": {"amount": amount},
+                "scores": {"distance": stored_distance, "reported": stored_reported},
+            },
         )
     )
 
     with pytest.raises(ValueError, match="older version"):
-        study(tmp_path, 2)
+        study(tmp_path, completed_trials + 1)
