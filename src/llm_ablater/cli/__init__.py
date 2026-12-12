@@ -32,7 +32,7 @@ def main() -> None:
         level=logging.WARNING,
         format="%(message)s",
         datefmt="[%X]",
-        handlers=[RichHandler(show_level=False, rich_tracebacks=True)],
+        handlers=[RichHandler(show_level=False, show_path=False, rich_tracebacks=True)],
     )
     logging.getLogger("llm_ablater").setLevel(logging.INFO)
     transformers.logging.set_verbosity_error()

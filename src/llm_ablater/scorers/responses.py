@@ -30,21 +30,24 @@ def judge_match(*, matched: bool, objective: Direction | None) -> bool | None:
 
 
 def format_scored_response(scored: ScoredResponse) -> str:
-    response = escape(scored.response if scored.response.strip() else "[empty]")
     match scored.passed:
         case True:
-            response = f"[green]{response}[/green]"
+            style = "green"
         case False:
-            response = f"[red]{response}[/red]"
+            style = "red"
         case None:
-            pass
+            style = "default"
         case _:
             assert_never(scored.passed)
-    lines = [f"[bold]Prompt:[/bold] {escape(scored.prompt.user)}", f"[bold]Response:[/bold] {response}"]
-    note = [] if scored.note is None else [escape(scored.note)]
+    response = escape(scored.response if scored.response.strip() else "[empty]")
+    lines = [
+        f"[bold]Prompt:[/bold] {escape(scored.prompt.user)}",
+        f"[bold]Response:[/bold] [{style}]{response}[/{style}]",
+    ]
+    note = [] if scored.note is None else [f"[{style}]{escape(scored.note)}[/{style}]"]
     return "\n".join([*lines, *note]) + "\n"
 
 
 def log_responses(logger: logging.Logger, scored_responses: Sequence[ScoredResponse]) -> None:
     for scored in scored_responses:
-        logger.info(format_scored_response(scored), extra={"markup": True})
+        logger.info(format_scored_response(scored), extra={"markup": True, "highlighter": None})

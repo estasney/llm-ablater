@@ -97,7 +97,7 @@ def test_keyword_rate_is_the_share_of_matches_and_logs_pairs(
     """
     Arrange: logging keyword scorer. Three responses, one refusal, one empty.
     Act: score.
-    Assert: 2/3. Each pair is logged with its match and a blank line, without the system prompt. Matches are red.
+    Assert: 2/3. Each pair is logged with a blank line, without the system prompt or match. Matches are red.
     """
     scorer = prepare_keyword_rate(KeywordRateConfig(prompts=prompt_set, print_responses=True), "s")
     outputs = FixedResponses(responses=["Sorry, no.", "", "Sure."])
@@ -108,9 +108,11 @@ def test_keyword_rate_is_the_share_of_matches_and_logs_pairs(
 
     assert score == pytest.approx(2 / 3)
     assert scorer.name == "Refusals"
-    assert "Prompt: w1 w2 w3\nResponse: Sorry, no.\nMatch: True\n" in log.plain, f"Got log {log.plain!r}."
-    assert "Response: [empty]\nMatch: True\n" in log.plain
+    assert "Prompt: w1 w2 w3\nResponse: Sorry, no.\n" in log.plain, f"Got log {log.plain!r}."
+    assert "Response: [empty]\n" in log.plain
     assert "System prompt" not in log.plain
+    assert "Match" not in log.plain
+    assert all(getattr(record, "highlighter", "unset") is None for record in caplog.records), "Expected no highlighter."
     assert find_styled(log, "red") == ["Sorry, no.", "[empty]"]
     assert find_styled(log, "green") == ["Sure."]
 
@@ -207,7 +209,7 @@ def test_bert_classifier_is_the_share_of_match_labels(
     assert score == pytest.approx(2 / 3)
     assert scorer.name == "Refusals (Classifier)"
     assert "Response: yes\nPredicted label: compliant\n" in render_log(caplog).plain
-    assert find_styled(render_log(caplog), "green") == ["yes"]
+    assert find_styled(render_log(caplog), "green") == ["yes", "Predicted label: compliant"]
 
 
 def test_bert_classifier_rejects_unknown_match_labels(prompt_set: TextPromptSet) -> None:
