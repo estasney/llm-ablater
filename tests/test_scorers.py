@@ -97,7 +97,7 @@ def test_keyword_rate_is_the_share_of_matches_and_logs_pairs(
     """
     Arrange: logging keyword scorer. Three responses, one refusal, one empty.
     Act: score.
-    Assert: 2/3. Each pair is logged with a blank line, without the system prompt or match. Matches are red.
+    Assert: 2/3. Only each response is logged, with a blank line. Matches are red.
     """
     scorer = prepare_keyword_rate(KeywordRateConfig(prompts=prompt_set, print_responses=True), "s")
     outputs = FixedResponses(responses=["Sorry, no.", "", "Sure."])
@@ -108,10 +108,7 @@ def test_keyword_rate_is_the_share_of_matches_and_logs_pairs(
 
     assert score == pytest.approx(2 / 3)
     assert scorer.name == "Refusals"
-    assert "Prompt: w1 w2 w3\nResponse: Sorry, no.\n" in log.plain, f"Got log {log.plain!r}."
-    assert "Response: [empty]\n" in log.plain
-    assert "System prompt" not in log.plain
-    assert "Match" not in log.plain
+    assert log.plain == "Sorry, no.\n[empty]\nSure.\n", f"Got log {log.plain!r}."
     assert all(getattr(record, "highlighter", "unset") is None for record in caplog.records), "Expected no highlighter."
     assert find_styled(log, "red") == ["Sorry, no.", "[empty]"]
     assert find_styled(log, "green") == ["Sure."]
@@ -150,7 +147,7 @@ def test_response_length_scores_short_responses_with_the_set_length(
     assert stripped_score == pytest.approx((4 + 500 + 4) / 3)
     assert unstripped_score == pytest.approx((4 + 10 + 6) / 3)
     assert stripped.name == "Mean response length"
-    assert "Response: x\n" in render_log(caplog).plain
+    assert render_log(caplog).plain == "abcd\nx\n abcd \n"
     assert not find_styled(render_log(caplog), "red"), "Expected no pass or fail color."
 
 
@@ -198,7 +195,7 @@ def test_bert_classifier_is_the_share_of_match_labels(
     """
     Arrange: fake classifier. Two refusals of three.
     Act: score.
-    Assert: 2/3. Each pair is logged with its label.
+    Assert: 2/3. Only each response is logged. The compliant one is green.
     """
     settings = build_classifier_settings(prompt_set, print_responses=True, model_commit="abc")
     scorer = prepare_bert_classifier(settings, "s", FakeClassifier())
@@ -208,8 +205,8 @@ def test_bert_classifier_is_the_share_of_match_labels(
 
     assert score == pytest.approx(2 / 3)
     assert scorer.name == "Refusals (Classifier)"
-    assert "Response: yes\nPredicted label: compliant\n" in render_log(caplog).plain
-    assert find_styled(render_log(caplog), "green") == ["yes", "Predicted label: compliant"]
+    assert render_log(caplog).plain == "no\nyes\nno way\n"
+    assert find_styled(render_log(caplog), "green") == ["yes"]
 
 
 def test_bert_classifier_rejects_unknown_match_labels(prompt_set: TextPromptSet) -> None:

@@ -97,8 +97,8 @@ class KeywordRate:
         matches = [match_keywords(response, self.settings.keyword_markers) for response in responses]
         if self.settings.print_responses:
             scored = [
-                ScoredResponse(prompt, response, None, judge_match(matched=match, objective=self.settings.objective))
-                for prompt, response, match in zip(self.prompts, responses, matches, strict=True)
+                ScoredResponse(response, judge_match(matched=match, objective=self.settings.objective))
+                for response, match in zip(responses, matches, strict=True)
             ]
             log_responses(logging.getLogger(__name__), scored)
         return sum(matches) / len(self.prompts)
