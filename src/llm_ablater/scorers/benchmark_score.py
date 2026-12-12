@@ -88,7 +88,7 @@ class BenchmarkScore:
         return self.settings.objective
 
     def compute_score(self, evaluation: Evaluation) -> Scoring:
-        """Reads the model through the harness, not the evaluation. The harness keeps its responses."""
+        """Reads the model through the harness, not the evaluation."""
         run = self.harness.run_task(self.settings.task, self.batch_size or "auto")
         if self.batch_size == 0 and run.batch_sizes:
             # Keep the batch size so later trials skip the search.

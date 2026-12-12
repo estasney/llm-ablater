@@ -49,8 +49,6 @@ class ScoredResponse:
 
 @dataclass(frozen=True)
 class Scoring:
-    """A score and the responses it judged. Only the score enters the journal."""
-
     score: Score
     responses: tuple[ScoredResponse, ...]
 

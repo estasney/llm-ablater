@@ -35,7 +35,6 @@ class KLDivergence:
         return self.settings.objective
 
     def compute_score(self, evaluation: Evaluation) -> Scoring:
-        """Judges logits, so no responses."""
         logprobs = functional.log_softmax(evaluation.compute_logits(self.prompts), dim=-1)
         divergence = functional.kl_div(logprobs, self.baseline, reduction="batchmean", log_target=True).item()
         return Scoring(Score(value=divergence, text=f"{divergence:.3g}"), ())
