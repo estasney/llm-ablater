@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 import warnings
 from pathlib import Path
 from typing import Annotated
@@ -28,6 +29,7 @@ app = DependentTyper(name="llm-ablater", no_args_is_help=True)
 @app.callback()
 def main() -> None:
     """Route logs through rich. Show INFO from this package and WARNING from libraries. Hide download progress bars. Silence the warnings Heretic silences."""
+    os.environ.setdefault("TRITON_DEFAULT_FP_FUSION", "1")
     logging.basicConfig(
         level=logging.WARNING,
         format="%(message)s",
