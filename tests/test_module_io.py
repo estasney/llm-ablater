@@ -55,7 +55,7 @@ def test_reader_joins_batches_in_prompt_order_and_skips_modules_that_did_not_run
     layers = build_reader(runner).collect_module_io(prompts)
 
     shared = layers[0]["attn.o_proj"][0]
-    sums = torch.tensor([[float(sum(map(ord, f"user:{user}|assistant:")))] for user in ("a", "bb", "c")])
+    sums = torch.tensor([[float(sum(map(ord, f"system:|user:{user}|assistant:")))] for user in ("a", "bb", "c")])
     assert torch.equal(shared.inputs, sums), f"Expected the token sum of each prompt in order, got {shared.inputs}."
     assert torch.allclose(shared.outputs, runner.shared(sums)), "Expected the outputs of the module."
     assert layers[0]["mlp.down_proj"][0].inputs.shape == (2, 1)
