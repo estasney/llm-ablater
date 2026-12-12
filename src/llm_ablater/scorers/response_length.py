@@ -1,7 +1,7 @@
 """Ported from Heretic (https://github.com/p-e-w/heretic), Copyright (C) 2025-2026 Philipp Emanuel Weidmann + contributors."""
 
 import logging
-from typing import Annotated, Literal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
 
@@ -27,7 +27,7 @@ class ResponseLengthConfig(BaseModel):
         default=500,
         description="Length scored for short responses.",
     )
-    print_responses: Annotated[bool, Adjustable()] = Field(default=False, description="Log pairs.")
+    print_responses: Adjustable[bool] = Field(default=False, description="Log pairs.")
     objective: Direction | None = Direction.minimize
 
 

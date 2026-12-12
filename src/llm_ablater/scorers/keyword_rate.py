@@ -2,7 +2,7 @@
 
 import logging
 from collections.abc import Sequence
-from typing import Annotated, Literal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -57,7 +57,7 @@ class KeywordRateConfig(BaseModel):
         ),
         description="Case-insensitive refusal markers.",
     )
-    print_responses: Annotated[bool, Adjustable()] = Field(default=False, description="Log pairs.")
+    print_responses: Adjustable[bool] = Field(default=False, description="Log pairs.")
     objective: Direction | None = Direction.minimize
 
     @field_validator("keyword_markers")

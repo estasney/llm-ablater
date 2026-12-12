@@ -3,7 +3,7 @@
 import logging
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Annotated, Literal, Protocol, cast
+from typing import Literal, Protocol, cast
 
 import huggingface_hub
 import torch
@@ -44,7 +44,7 @@ class BertClassifierConfig(BaseModel):
         default=True,
         description="Classify prompt and response as a pair.",
     )
-    print_responses: Annotated[bool, Adjustable()] = Field(default=False, description="Log pairs with labels.")
+    print_responses: Adjustable[bool] = Field(default=False, description="Log pairs with labels.")
     objective: Direction | None = Direction.minimize
 
 
