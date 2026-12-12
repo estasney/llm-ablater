@@ -305,6 +305,11 @@ def test_resume_accepts_a_stored_config_that_holds_adjustable_fields(tmp_path: P
 
 
 def test_study_logs_and_records_each_trial_with_its_baseline(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """
+    Arrange: fake model, method, two scorers with their own text.
+    Act: one trial.
+    Assert: summary shows each score text with its baseline text. Baseline and trial lines are logged.
+    """
     model = ShiftModel(ShiftedOutputs())
 
     with caplog.at_level(logging.INFO, logger="llm_ablater.study"):
@@ -325,6 +330,11 @@ def test_study_logs_and_records_each_trial_with_its_baseline(tmp_path: Path, cap
 
 
 def test_resume_of_a_checkpoint_with_float_scores_asks_for_a_restart(tmp_path: Path) -> None:
+    """
+    Arrange: checkpoint, one trial. Add a trial with float scores, as an older version stored them.
+    Act: resume.
+    Assert: raises and asks for a restart.
+    """
     study(tmp_path, 1)
     path = config(tmp_path, 1).checkpoint_path
     storage = JournalStorage(JournalFileBackend(str(path), lock_obj=JournalFileOpenLock(str(path))))
