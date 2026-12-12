@@ -14,9 +14,8 @@ from optuna.storages.journal import JournalFileBackend, JournalFileOpenLock
 from optuna.study import StudyDirection
 from optuna.trial import FrozenTrial, TrialState
 from pydantic import BaseModel, ConfigDict, ValidationError
-from pydantic.main import IncEx
 
-from llm_ablater.config import Adjustable, Direction
+from llm_ablater.config import Direction, ResumeCheck
 from llm_ablater.evaluation import Evaluation, OutputSource, Scorer
 from llm_ablater.method import EditableModel, Method
 from llm_ablater.probe import RunState
@@ -44,44 +43,12 @@ class CheckpointStatus(Enum):
     interrupted = "interrupted"
 
 
-def find_adjustable_fields(model: BaseModel) -> dict[str, IncEx | bool]:
-    """Paths to the fields marked `Adjustable`, in the form `exclude` takes."""
-    found: dict[str, IncEx | bool] = {}
-    for name, value in model:
-        if any(isinstance(item, Adjustable) for item in type(model).model_fields[name].metadata):
-            found[name] = True
-            continue
-        inner: IncEx
-        match value:
-            case BaseModel() as nested:
-                inner = find_adjustable_fields(nested)
-            case [*items]:
-                inner = {
-                    index: fields
-                    for index, item in enumerate(items)
-                    if isinstance(item, BaseModel) and (fields := find_adjustable_fields(item))
-                }
-            case _:
-                inner = {}
-        if inner:
-            found[name] = inner
-    return found
-
-
-def dump_resumable_config(config: RunConfig) -> str:
-    """A resume must match this."""
-    return config.model_dump_json(exclude=find_adjustable_fields(config))
-
-
 def matches_stored_config(stored: str, config: RunConfig) -> bool:
-    """Parses the stored config, so adjustable fields an older version stored do not count.
-    A stored config that does not parse is a different config.
-    """
     try:
         stored_config = RunConfig.model_validate_json(stored)
     except ValidationError:
         return False
-    return dump_resumable_config(stored_config) == dump_resumable_config(config)
+    return stored_config.model_dump_json(context=ResumeCheck()) == config.model_dump_json(context=ResumeCheck())
 
 
 def read_checkpoint_status(config: RunConfig) -> CheckpointStatus | None:
@@ -210,7 +177,7 @@ def run_study[P: BaseModel](
             seed=config.study.seed,
         ),
     )
-    study.set_user_attr("config", dump_resumable_config(config))
+    study.set_user_attr("config", config.model_dump_json())
     study.set_user_attr("run_state", asdict(state))
     study.set_user_attr("finished", value=False)
     completed = len(study.get_trials(states=(TrialState.COMPLETE,)))

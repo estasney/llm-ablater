@@ -2,11 +2,34 @@ from enum import Enum
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    NonNegativeInt,
+    PositiveInt,
+    SerializationInfo,
+    SerializerFunctionWrapHandler,
+    WrapSerializer,
+)
 
 
-class Adjustable:
-    """Field metadata. A study accepts a new value for the field when it resumes."""
+class ResumeCheck:
+    pass
+
+
+def hide_from_resume_check(value: object, handler: SerializerFunctionWrapHandler, info: SerializationInfo) -> object:
+    match info.context:
+        case ResumeCheck():
+            return None
+        case _:
+            return handler(value)
+
+
+class Adjustable(WrapSerializer):
+    def __init__(self) -> None:
+        super().__init__(hide_from_resume_check)
 
 
 class Direction(Enum):
