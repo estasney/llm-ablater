@@ -1,9 +1,9 @@
 """Trial outputs. Each is made once and shared by all scorers."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Protocol
 
-from pydantic import BaseModel, ConfigDict
 from torch import Tensor
 
 from llm_ablater.config import Direction
@@ -47,8 +47,7 @@ class Scorer(Protocol):
     def format_score(self, value: float) -> str: ...
 
 
-class Score(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
+@dataclass(frozen=True)
+class Score:
     value: float
     text: str
