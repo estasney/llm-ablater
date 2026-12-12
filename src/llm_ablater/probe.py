@@ -100,7 +100,6 @@ def search_batch_size(
         except torch.OutOfMemoryError:
             if batch_size == 1:
                 raise
-            logger.info("Batch size %d ran out of memory", batch_size)
             break
         except Exception as error:
             if batch_size == 1:

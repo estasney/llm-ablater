@@ -121,7 +121,7 @@ def test_search_stops_at_the_first_failure(caplog: pytest.LogCaptureFixture) -> 
     assert all(record.exc_info is None for record in caplog.records), "Expected no traceback in the log."
 
 
-def test_search_logs_out_of_memory_without_its_error_text(caplog: pytest.LogCaptureFixture) -> None:
+def test_search_stops_without_a_log_when_out_of_memory(caplog: pytest.LogCaptureFixture) -> None:
     chat = FakeChat({"": ["abcd"] * 4}, failing_batch_size=4, failure=torch.OutOfMemoryError)
     clock = fake_clock([1.0, 1.0])
 
@@ -130,7 +130,7 @@ def test_search_logs_out_of_memory_without_its_error_text(caplog: pytest.LogCapt
 
     assert chosen == 2, f"Expected batch size 2, got {chosen}."
     assert max(call[1] for call in chat.calls) == 4, f"Got calls {chat.calls}."
-    assert "Batch size 4 ran out of memory" in caplog.text, f"Got log {caplog.text}."
+    assert "Batch size 4" not in caplog.text, f"Got log {caplog.text}."
     assert "generation failed" not in caplog.text, f"Expected no error text, got {caplog.text}."
     assert all(record.levelno < logging.WARNING for record in caplog.records), f"Got log {caplog.text}."
     assert all(record.exc_info is None for record in caplog.records), "Expected no traceback in the log."
