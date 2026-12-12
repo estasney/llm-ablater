@@ -9,6 +9,7 @@ from itertools import takewhile
 from math import ceil
 from typing import Protocol, assert_never
 
+import torch
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt
 
 from llm_ablater.config import GenerationConfig
@@ -96,6 +97,10 @@ def search_batch_size(
                 batch, batch_size=batch_size, response_prefix=response_prefix, skip_special_tokens=False
             )
             end = clock()
+        except torch.OutOfMemoryError:
+            if batch_size == 1:
+                raise
+            break
         except Exception as error:
             if batch_size == 1:
                 raise
