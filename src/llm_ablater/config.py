@@ -126,7 +126,6 @@ class StudyConfig(BaseModel):
 
     @model_validator(mode="after")
     def keep_responses_apart(self) -> Self:
-        """Both folders name files by model, so one folder would append rows to the checkpoint."""
         if self.responses_dir is not None and self.responses_dir.resolve() == self.checkpoint_dir.resolve():
             raise ValueError("responses_dir must differ from checkpoint_dir")
         return self

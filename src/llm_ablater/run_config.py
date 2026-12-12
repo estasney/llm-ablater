@@ -44,7 +44,6 @@ class RunConfig(BaseModel):
 
     @property
     def responses_path(self) -> Path | None:
-        """None if responses are not stored."""
         match self.study.responses_dir:
             case Path() as directory:
                 return directory / self.model_file_name
