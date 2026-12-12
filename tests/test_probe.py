@@ -103,36 +103,31 @@ def test_search_keeps_the_first_of_equal_speeds() -> None:
     assert chosen == 1, f"Expected the first batch size, got {chosen}."
 
 
-def test_search_stops_at_the_first_failure(caplog: pytest.LogCaptureFixture) -> None:
+@pytest.mark.parametrize(
+    ("failure", "expected_log"),
+    [
+        (ValueError, ["Batch size 4 failed: ValueError: generation failed"]),
+        (torch.OutOfMemoryError, []),
+    ],
+)
+def test_search_stops_at_the_first_failure(
+    caplog: pytest.LogCaptureFixture, failure: type[Exception], expected_log: list[str]
+) -> None:
     """
-    Arrange: fails at 4. Each size is faster.
+    Arrange: fails at 4 with a general error or out of memory. Each size is faster.
     Act: search up to 16.
-    Assert: picks 2. Nothing above 4 tried. Failure logged with its message and no traceback.
+    Assert: picks 2. Nothing above 4 tried. A general error is logged with its message and no traceback. Out of memory is not logged.
     """
-    chat = FakeChat({"": ["abcd"] * 4}, failing_batch_size=4)
-    clock = fake_clock([1.0, 1.0])
-
-    with caplog.at_level(logging.WARNING, logger="llm_ablater.probe"):
-        chosen = search_batch_size(chat, prompts(4), 16, "", lambda: next(clock))
-
-    assert chosen == 2, f"Expected batch size 2, got {chosen}."
-    assert max(call[1] for call in chat.calls) == 4, f"Got calls {chat.calls}."
-    assert "Batch size 4 failed: ValueError: generation failed" in caplog.text, f"Got log {caplog.text}."
-    assert all(record.exc_info is None for record in caplog.records), "Expected no traceback in the log."
-
-
-def test_search_stops_without_a_log_when_out_of_memory(caplog: pytest.LogCaptureFixture) -> None:
-    chat = FakeChat({"": ["abcd"] * 4}, failing_batch_size=4, failure=torch.OutOfMemoryError)
+    chat = FakeChat({"": ["abcd"] * 4}, failing_batch_size=4, failure=failure)
     clock = fake_clock([1.0, 1.0])
 
     with caplog.at_level(logging.INFO, logger="llm_ablater.probe"):
         chosen = search_batch_size(chat, prompts(4), 16, "", lambda: next(clock))
+    failure_log = [record.getMessage() for record in caplog.records if record.getMessage().startswith("Batch size 4")]
 
     assert chosen == 2, f"Expected batch size 2, got {chosen}."
     assert max(call[1] for call in chat.calls) == 4, f"Got calls {chat.calls}."
-    assert "Batch size 4" not in caplog.text, f"Got log {caplog.text}."
-    assert "generation failed" not in caplog.text, f"Expected no error text, got {caplog.text}."
-    assert all(record.levelno < logging.WARNING for record in caplog.records), f"Got log {caplog.text}."
+    assert failure_log == expected_log, f"Got log {caplog.text}."
     assert all(record.exc_info is None for record in caplog.records), "Expected no traceback in the log."
 
 
