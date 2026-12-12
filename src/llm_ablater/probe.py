@@ -96,10 +96,10 @@ def search_batch_size(
                 batch, batch_size=batch_size, response_prefix=response_prefix, skip_special_tokens=False
             )
             end = clock()
-        except Exception:
+        except Exception as error:
             if batch_size == 1:
                 raise
-            logger.warning("Batch size %d failed", batch_size, exc_info=True)
+            logger.warning("Batch size %d failed: %s: %s", batch_size, type(error).__name__, error)
             break
         performance = sum(model.count_tokens(response) for response in responses) / (end - start)
         logger.info("Batch size %d: %.0f tokens/s", batch_size, performance)

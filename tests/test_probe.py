@@ -105,7 +105,7 @@ def test_search_stops_at_the_first_failure(caplog: pytest.LogCaptureFixture) -> 
     """
     Arrange: fails at 4. Each size is faster.
     Act: search up to 16.
-    Assert: picks 2. Nothing above 4 tried. Failure logged.
+    Assert: picks 2. Nothing above 4 tried. Failure logged with its message and no traceback.
     """
     chat = FakeChat({"": ["abcd"] * 4}, failing_batch_size=4)
     clock = fake_clock([1.0, 1.0])
@@ -115,7 +115,8 @@ def test_search_stops_at_the_first_failure(caplog: pytest.LogCaptureFixture) -> 
 
     assert chosen == 2, f"Expected batch size 2, got {chosen}."
     assert max(call[1] for call in chat.calls) == 4, f"Got calls {chat.calls}."
-    assert "Batch size 4 failed" in caplog.text, f"Got log {caplog.text}."
+    assert "Batch size 4 failed: ValueError: generation failed" in caplog.text, f"Got log {caplog.text}."
+    assert all(record.exc_info is None for record in caplog.records), "Expected no traceback in the log."
 
 
 def test_search_raises_when_batch_size_one_fails() -> None:
