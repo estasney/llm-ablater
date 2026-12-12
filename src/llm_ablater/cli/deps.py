@@ -8,6 +8,7 @@ from llm_ablater.api import Ablation
 from llm_ablater.cli.menu import Backend, Prompter, StudyView
 from llm_ablater.cli.prompts import QuestionaryPrompter
 from llm_ablater.dependencies import Depends
+from llm_ablater.evaluation import Score
 from llm_ablater.export import ExportKind
 from llm_ablater.methods.abliteration import AbliterationParameters
 from llm_ablater.methods.ara import AraParameters
@@ -36,7 +37,7 @@ class ApiBackend:
     def chat(self, session: Session, messages: list[dict[str, str]]) -> str:
         return session.stream_chat_response(messages)
 
-    def evaluate(self, config: RunConfig, model_id: str) -> dict[str, float]:
+    def evaluate(self, config: RunConfig, model_id: str) -> dict[str, Score]:
         return api.evaluate_model(config, model_id)
 
 

@@ -106,7 +106,8 @@ def test_keyword_rate_is_the_share_of_matches_and_logs_pairs(
         score = scorer.compute_score(Evaluation(outputs))
     log = render_log(caplog)
 
-    assert score == pytest.approx(2 / 3)
+    assert score.value == pytest.approx(2 / 3)
+    assert score.text == "2/3"
     assert scorer.name == "Refusals"
     assert log.plain == "Sorry, no.\n[empty]\nSure.\n", f"Got log {log.plain!r}."
     assert all(getattr(record, "highlighter", "unset") is None for record in caplog.records), "Expected no highlighter."
@@ -144,8 +145,9 @@ def test_response_length_scores_short_responses_with_the_set_length(
         stripped_score = stripped.compute_score(Evaluation(outputs))
     unstripped_score = unstripped.compute_score(Evaluation(outputs))
 
-    assert stripped_score == pytest.approx((4 + 500 + 4) / 3)
-    assert unstripped_score == pytest.approx((4 + 10 + 6) / 3)
+    assert stripped_score.value == pytest.approx((4 + 500 + 4) / 3)
+    assert unstripped_score.value == pytest.approx((4 + 10 + 6) / 3)
+    assert (stripped_score.text, unstripped_score.text) == ("169.3", "6.7")
     assert stripped.name == "Mean response length"
     assert render_log(caplog).plain == "abcd\nx\n abcd \n"
     assert not find_styled(render_log(caplog), "red"), "Expected no pass or fail color."
@@ -203,7 +205,8 @@ def test_bert_classifier_is_the_share_of_match_labels(
     with caplog.at_level(logging.INFO):
         score = scorer.compute_score(Evaluation(FixedResponses(responses=["no", "yes", "no way"])))
 
-    assert score == pytest.approx(2 / 3)
+    assert score.value == pytest.approx(2 / 3)
+    assert score.text == "2/3"
     assert scorer.name == "Refusals (Classifier)"
     assert render_log(caplog).plain == "no\nyes\nno way\n"
     assert find_styled(render_log(caplog), "green") == ["yes"]
@@ -374,7 +377,8 @@ def test_benchmark_score_reads_the_metric_and_keeps_the_found_batch_size() -> No
     first = scorer.compute_score(Evaluation(FakeOutputs()))
     scorer.compute_score(Evaluation(FakeOutputs()))
 
-    assert first == 0.75
+    assert first.value == 0.75
+    assert first.text == "0.7500"
     assert harness.calls == ["auto", 8], f"Got batch sizes {harness.calls}."
     assert scorer.name == "PIQA acc_norm"
     with pytest.raises(TypeError, match="not a number"):

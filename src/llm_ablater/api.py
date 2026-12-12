@@ -11,7 +11,7 @@ from peft import PeftModel
 from pydantic import BaseModel
 from transformers import TextStreamer
 
-from llm_ablater.evaluation import Evaluation, Scorer
+from llm_ablater.evaluation import Score, Scorer
 from llm_ablater.export import ExportKind, export_adapter, export_merged, merge_in_place, merge_on_cpu
 from llm_ablater.method import Method
 from llm_ablater.methods.abliteration import AbliterationConfig, AbliterationParameters, prepare_abliteration
@@ -25,7 +25,7 @@ from llm_ablater.scorers.bert_classifier import BertClassifierConfig, load_class
 from llm_ablater.scorers.keyword_rate import KeywordRateConfig, prepare_keyword_rate
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig, prepare_kl_divergence
 from llm_ablater.scorers.response_length import ResponseLengthConfig, prepare_response_length
-from llm_ablater.study import ExistingStudy, StudyResult, TrialRecord, read_run_state, run_study
+from llm_ablater.study import ExistingStudy, StudyResult, TrialRecord, compute_scores, read_run_state, run_study
 
 
 @dataclass
@@ -51,7 +51,7 @@ class Ablation[P: BaseModel]:
         with torch.inference_mode():
             result = run_study(config, self.model, self.method, self.scorers, self.model.text.state, existing)
         names = [scorer.name for scorer in self.scorers if scorer.objective is not None]
-        best = sorted(result.best, key=lambda record: tuple(record.scores[name] for name in names))
+        best = sorted(result.best, key=lambda record: tuple(record.scores[name].value for name in names))
         self.result = result.model_copy(update={"best": best})
         return self.result
 
@@ -182,7 +182,7 @@ def run_ablation(
     return prepare_ablation(config, existing).search(config, existing)
 
 
-def evaluate_model(config: RunConfig, model_id: str) -> dict[str, float]:
+def evaluate_model(config: RunConfig, model_id: str) -> dict[str, Score]:
     """Score another model against the configured baselines, like Heretic's `--evaluate-model`.
 
     The configured model gives the run state and baselines, then is freed. `model_id` loads with the same settings, without commit or GGUF file.
@@ -208,8 +208,7 @@ def evaluate_model(config: RunConfig, model_id: str) -> dict[str, float]:
             baselines[index] if index in baselines else prepare_scorer(scorer, evaluated, text, system_prompt)
             for index, scorer in enumerate(config.scorers)
         ]
-        evaluation = Evaluation(text)
-        return {scorer.name: scorer.compute_score(evaluation) for scorer in scorers}
+        return compute_scores(scorers, text)
 
 
 def prepare_scorer(config: ScorerConfig, loaded: LoadedModel, text: TextModel, system_prompt: str) -> Scorer:

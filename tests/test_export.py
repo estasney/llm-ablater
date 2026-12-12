@@ -5,6 +5,7 @@ from pathlib import Path
 from huggingface_hub import ModelCard
 
 from llm_ablater.config import ModelConfig
+from llm_ablater.evaluation import Score
 from llm_ablater.export import (
     build_model_card,
     export_adapter,
@@ -26,8 +27,13 @@ def build_record() -> TrialRecord[AbliterationParameters]:
     return TrialRecord[AbliterationParameters](
         number=4,
         parameters=AbliterationParameters(direction_index=None, weight_distributions={"attn.o_proj": distribution}),
-        scores={"KL divergence": 0.25, "Refusals": 3.0},
+        scores={"KL divergence": Score(value=0.25, text="0.25"), "Refusals": Score(value=0.03, text="3/100")},
+        summary="KL divergence: 0.25 (baseline 0), Refusals: 3/100 (baseline 97/100)",
     )
+
+
+def build_baseline() -> dict[str, Score]:
+    return {"KL divergence": Score(value=0.0, text="0"), "Refusals": Score(value=0.97, text="97/100")}
 
 
 def build_config(model_id: str) -> RunConfig:
@@ -101,7 +107,7 @@ def test_card_intro_hides_a_local_path(tmp_path: Path) -> None:
     Act: intro for Hub and local.
     Assert: Hub model is linked. Local path is hidden. Score rows have trial and baseline.
     """
-    baseline = {"KL divergence": 0.0, "Refusals": 97.0}
+    baseline = build_baseline()
 
     hub = render_card_intro("owner/model", build_record(), baseline)
     local = render_card_intro(str(tmp_path), build_record(), baseline)
@@ -109,7 +115,7 @@ def test_card_intro_hides_a_local_path(tmp_path: Path) -> None:
     assert "[owner/model](https://huggingface.co/owner/model)" in hub
     assert str(tmp_path) not in local
     assert "decensored version of a model" in local
-    assert "| **Refusals** | 3.0000 | 97.0000 |" in hub
+    assert "| **Refusals** | 3/100 | 97/100 |" in hub
     assert "| **weight_distributions.attn.o_proj.max_weight** | 1.2500 |" in hub
 
 
@@ -119,7 +125,7 @@ def test_model_card_puts_the_intro_first_and_adds_tags() -> None:
     Act: card for Hub trial.
     Assert: base tag stays, llm-ablater tags follow. Base model is set. Base text follows intro.
     """
-    card = build_model_card(ModelCard(BASE_CARD), "owner/model", build_record(), {"KL divergence": 0, "Refusals": 9})
+    card = build_model_card(ModelCard(BASE_CARD), "owner/model", build_record(), build_baseline())
 
     assert card.data.to_dict()["tags"] == ["chat", "llm-ablater", "uncensored", "decensored", "abliterated"]
     assert card.data.to_dict()["base_model"] == "owner/model"
@@ -156,7 +162,7 @@ def test_adapter_export_writes_the_adapter_and_the_card(tmp_path: Path) -> None:
     output.mkdir()
     adapters = FakeFiles("adapter")
 
-    export_adapter(adapters, config, build_record(), {"KL divergence": 0, "Refusals": 9}, output)
+    export_adapter(adapters, config, build_record(), build_baseline(), output)
 
     assert sorted(path.name for path in output.iterdir()) == ["README.md", "adapter.bin"]
     assert (output / "README.md").read_text(encoding="utf-8").count("# This is a decensored version") == 1
@@ -174,7 +180,7 @@ def test_merged_export_writes_weights_and_tokenizer_without_a_card_when_the_base
     merged = FakeFiles("model")
     tokenizer = FakeFiles("tokenizer")
 
-    export_merged(merged, tokenizer, config, build_record(), {"KL divergence": 0, "Refusals": 9}, output, "2GB")
+    export_merged(merged, tokenizer, config, build_record(), build_baseline(), output, "2GB")
 
     assert merged.calls == [(str(output), "2GB")]
     assert sorted(path.name for path in output.iterdir()) == ["model.bin", "tokenizer.bin"]

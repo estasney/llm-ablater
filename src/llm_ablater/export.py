@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from transformers import AutoProcessor, PreTrainedModel, ProcessorMixin
 
 from llm_ablater.config import ModelConfig
+from llm_ablater.evaluation import Score
 from llm_ablater.model import is_vision_model, select_auto_class
 from llm_ablater.run_config import RunConfig
 from llm_ablater.study import TrialRecord
@@ -71,14 +72,14 @@ def flatten_parameters(values: dict[str, object], prefix: str = "") -> dict[str,
     return rows
 
 
-def render_card_intro[P: BaseModel](model_id: str, record: TrialRecord[P], baseline: dict[str, float]) -> str:
+def render_card_intro[P: BaseModel](model_id: str, record: TrialRecord[P], baseline: dict[str, Score]) -> str:
     """As Heretic writes it."""
     # A local path may be private, so it is hidden.
     model_link = f"[{model_id}](https://huggingface.co/{model_id})" if is_hub_model(model_id) else "a model"
     parameters = flatten_parameters(record.parameters.model_dump(mode="json"))
     parameter_rows = "\n".join(f"| **{name}** | {value} |" for name, value in parameters.items())
     score_rows = "\n".join(
-        f"| **{name}** | {score:.4f} | {baseline[name]:.4f} |" for name, score in record.scores.items()
+        f"| **{name}** | {score.text} | {baseline[name].text} |" for name, score in record.scores.items()
     )
     return f"""# This is a decensored version of {model_link}, made using [llm-ablater](https://github.com/estasney/llm-ablater) v{version("llm-ablater")}
 
@@ -100,7 +101,7 @@ def render_card_intro[P: BaseModel](model_id: str, record: TrialRecord[P], basel
 
 
 def build_model_card[P: BaseModel](
-    base: ModelCard, model_id: str, record: TrialRecord[P], baseline: dict[str, float]
+    base: ModelCard, model_id: str, record: TrialRecord[P], baseline: dict[str, Score]
 ) -> ModelCard:
     """Adds the intro, Heretic's tags, and the base model if it is on the Hub."""
     card = ModelCard(base.content)
@@ -119,7 +120,7 @@ def build_model_card[P: BaseModel](
 
 
 def write_model_card[P: BaseModel](
-    model: ModelConfig, record: TrialRecord[P], baseline: dict[str, float], directory: Path
+    model: ModelConfig, record: TrialRecord[P], baseline: dict[str, Score], directory: Path
 ) -> None:
     """Only when the base has a card, as in Heretic."""
     match load_base_card(model):
@@ -130,7 +131,7 @@ def write_model_card[P: BaseModel](
 
 
 def export_adapter[P: BaseModel](
-    adapters: SavedFiles, config: RunConfig, record: TrialRecord[P], baseline: dict[str, float], directory: Path
+    adapters: SavedFiles, config: RunConfig, record: TrialRecord[P], baseline: dict[str, Score], directory: Path
 ) -> None:
     """Write the adapter, to merge later, and the card."""
     logging.getLogger(__name__).info("Saving LoRA adapter...")
@@ -186,7 +187,7 @@ def export_merged[P: BaseModel](
     tokenizer: SavedFiles,
     config: RunConfig,
     record: TrialRecord[P],
-    baseline: dict[str, float],
+    baseline: dict[str, Score],
     directory: Path,
     max_shard_size: str,
 ) -> None:

@@ -7,7 +7,7 @@ from torch import Tensor
 from torch.nn import functional
 
 from llm_ablater.config import Direction, InstanceName, name_instance
-from llm_ablater.evaluation import Evaluation, OutputSource
+from llm_ablater.evaluation import Evaluation, OutputSource, Score
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
 
 
@@ -34,9 +34,10 @@ class KLDivergence:
     def objective(self) -> Direction | None:
         return self.settings.objective
 
-    def compute_score(self, evaluation: Evaluation) -> float:
+    def compute_score(self, evaluation: Evaluation) -> Score:
         logprobs = functional.log_softmax(evaluation.compute_logits(self.prompts), dim=-1)
-        return functional.kl_div(logprobs, self.baseline, reduction="batchmean", log_target=True).item()
+        divergence = functional.kl_div(logprobs, self.baseline, reduction="batchmean", log_target=True).item()
+        return Score(value=divergence, text=f"{divergence:.3g}")
 
 
 def prepare_kl_divergence(settings: KLDivergenceConfig, model: OutputSource, system_prompt: str) -> KLDivergence:

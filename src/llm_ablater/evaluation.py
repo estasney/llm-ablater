@@ -1,6 +1,7 @@
 """Trial outputs. Each is made once and shared by all scorers."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Protocol
 
 from torch import Tensor
@@ -32,6 +33,12 @@ class Evaluation:
         return self.cached_logits[prompts]
 
 
+@dataclass(frozen=True)
+class Score:
+    value: float
+    text: str
+
+
 class Scorer(Protocol):
     @property
     def name(self) -> str: ...
@@ -41,4 +48,4 @@ class Scorer(Protocol):
         """None means report only."""
         ...
 
-    def compute_score(self, evaluation: Evaluation) -> float: ...
+    def compute_score(self, evaluation: Evaluation) -> Score: ...

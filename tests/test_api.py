@@ -11,6 +11,7 @@ from torch.nn import Linear
 
 from llm_ablater import api
 from llm_ablater.config import GenerationConfig, ModelConfig, StudyConfig
+from llm_ablater.evaluation import Score
 from llm_ablater.export import ExportKind
 from llm_ablater.method import LayerModuleIO, ModuleIO
 from llm_ablater.methods.abliteration import AbliterationConfig, RowNormalization
@@ -346,7 +347,7 @@ def test_best_trials_sort_by_objective_and_apply_writes_the_edit(
 
     ablation.apply_trial(result.best[0].number)
 
-    kl = [record.scores["KL divergence"] for record in result.best]
+    kl = [record.scores["KL divergence"].value for record in result.best]
     assert kl == sorted(kl), f"Got {kl}."
     assert read_edit_norm(setup.sites[0]) > 0, "Expected the adapters to hold the trial edit."
 
@@ -474,8 +475,8 @@ def test_evaluate_scores_another_model_against_the_configured_baselines(
     scores = api.evaluate_model(build_config(tmp_path, prompt_files, NoQuantization()), "owner/other")
 
     assert [(model.id, model.commit) for model in setup.loads] == [("owner/model", "abc"), ("owner/other", None)]
-    assert scores["KL divergence"] == pytest.approx(0.0), f"Got {scores}."
-    assert scores["PIQA acc_norm"] == 0.5
+    assert scores["KL divergence"].value == pytest.approx(0.0), f"Got {scores}."
+    assert scores["PIQA acc_norm"] == Score(value=0.5, text="0.5000")
 
 
 def test_chat_response_is_the_new_text(
