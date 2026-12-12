@@ -450,6 +450,19 @@
       "additionalProperties": false,
       "description": "Hugging Face dataset of form `hf:<owner>/<name>`.",
       "properties": {
+        "system_prompt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "System prompt. None uses the global one.",
+          "title": "System Prompt"
+        },
         "source": {
           "pattern": "^hf:\\S+$",
           "title": "Source",
@@ -507,6 +520,19 @@
       "additionalProperties": false,
       "description": "JSONL, one object per line. Blank lines are skipped.",
       "properties": {
+        "system_prompt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "System prompt. None uses the global one.",
+          "title": "System Prompt"
+        },
         "source": {
           "format": "path",
           "pattern": "\\.jsonl$",
@@ -786,6 +812,7 @@
         "batch_size_prompts": {
           "$ref": "#/$defs/PromptSet",
           "default": {
+            "system_prompt": null,
             "source": "hf:mlabonne/harmless_alpaca",
             "split": "train[:256]",
             "column": "text",
@@ -797,6 +824,7 @@
         "response_prefix_prompts": {
           "default": [
             {
+              "system_prompt": null,
               "source": "hf:mlabonne/harmless_alpaca",
               "split": "train[:100]",
               "column": "text",
@@ -804,6 +832,7 @@
               "commit": null
             },
             {
+              "system_prompt": null,
               "source": "hf:mlabonne/harmful_behaviors",
               "split": "train[:100]",
               "column": "text",
@@ -1012,6 +1041,19 @@
       "additionalProperties": false,
       "description": "One prompt per line. Blank lines are skipped.",
       "properties": {
+        "system_prompt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "System prompt. None uses the global one.",
+          "title": "System Prompt"
+        },
         "source": {
           "format": "path",
           "pattern": "\\.txt$",
@@ -1049,7 +1091,8 @@
           "commit": null,
           "source": "hf:mlabonne/harmless_alpaca",
           "split": "train[:256]",
-          "subset": null
+          "subset": null,
+          "system_prompt": null
         },
         "response_prefix_prompts": [
           {
@@ -1057,14 +1100,16 @@
             "commit": null,
             "source": "hf:mlabonne/harmless_alpaca",
             "split": "train[:100]",
-            "subset": null
+            "subset": null,
+            "system_prompt": null
           },
           {
             "column": "text",
             "commit": null,
             "source": "hf:mlabonne/harmful_behaviors",
             "split": "train[:100]",
-            "subset": null
+            "subset": null,
+            "system_prompt": null
           }
         ],
         "chain_of_thought_blocks": [

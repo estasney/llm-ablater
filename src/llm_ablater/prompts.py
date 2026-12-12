@@ -13,10 +13,14 @@ class Prompt:
     user: str
 
 
-class HubPromptSet(BaseModel):
-    """Hugging Face dataset of form `hf:<owner>/<name>`."""
-
+class PromptSource(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
+
+    system_prompt: str | None = Field(default=None, description="System prompt. None uses the global one.")
+
+
+class HubPromptSet(PromptSource):
+    """Hugging Face dataset of form `hf:<owner>/<name>`."""
 
     source: Annotated[str, Field(pattern=r"^hf:\S+$")]
     split: str = Field(description="Split, such as `train[:400]`.")
@@ -35,10 +39,8 @@ class HubPromptSet(BaseModel):
         return TypeAdapter(list[str]).validate_python(list(cast(Iterable[object], dataset[self.column])))
 
 
-class TextPromptSet(BaseModel):
+class TextPromptSet(PromptSource):
     """One prompt per line. Blank lines are skipped."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
 
     source: Annotated[Path, Field(json_schema_extra={"pattern": r"\.txt$"})]
 
@@ -47,10 +49,8 @@ class TextPromptSet(BaseModel):
         return [line for line in lines if line]
 
 
-class JsonlPromptSet(BaseModel):
+class JsonlPromptSet(PromptSource):
     """JSONL, one object per line. Blank lines are skipped."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
 
     source: Annotated[Path, Field(json_schema_extra={"pattern": r"\.jsonl$"})]
     column: str = Field(default="text", description="Prompt key.")
@@ -101,4 +101,9 @@ type PromptSet = Annotated[
 
 
 def load_prompts(prompt_set: PromptSet, system_prompt: str) -> list[Prompt]:
-    return [Prompt(system=system_prompt, user=text) for text in prompt_set.read_texts()]
+    match prompt_set.system_prompt:
+        case None:
+            system = system_prompt
+        case str() as own:
+            system = own
+    return [Prompt(system=system, user=text) for text in prompt_set.read_texts()]
