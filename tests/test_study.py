@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -107,6 +108,9 @@ class DistanceScorer:
     def compute_score(self, evaluation: Evaluation) -> float:
         return abs(evaluation.compute_logits((Prompt("", "x"),)).item() - 0.3)
 
+    def format_score(self, value: float) -> str:
+        return f"{value:.2f}"
+
 
 class ReportedScorer:
     @property
@@ -119,6 +123,9 @@ class ReportedScorer:
 
     def compute_score(self, evaluation: Evaluation) -> float:
         return 1.0
+
+    def format_score(self, value: float) -> str:
+        return "one"
 
 
 def config(
@@ -159,7 +166,8 @@ def study(
         RunState(batch_size=4, response_prefix="P"),
         existing,
     )
-    assert result.baseline == {"distance": pytest.approx(0.3), "reported": 1.0}, f"Got baseline {result.baseline}."
+    baseline = {name: score.value for name, score in result.baseline.items()}
+    assert baseline == {"distance": pytest.approx(0.3), "reported": 1.0}, f"Got baseline {result.baseline}."
     assert model.state.amount == 0.0, "Expected the model reset after the study."
     return [(trial.number, trial.parameters.amount) for trial in result.trials]
 
@@ -184,11 +192,11 @@ def test_study_records_each_trial_with_its_parameters_and_scores(tmp_path: Path)
     assert [trial.number for trial in result.trials] == [0, 1, 2], f"Got trials {result.trials}."
     assert all(isinstance(trial.parameters, Shift) for trial in result.trials), "Expected Shift parameters."
     assert all(
-        trial.scores["distance"] == pytest.approx(abs(trial.parameters.amount - 0.3), abs=1e-6)
+        trial.scores["distance"].value == pytest.approx(abs(trial.parameters.amount - 0.3), abs=1e-6)
         for trial in result.trials
     )
     assert [trial.number for trial in result.best] == [
-        min(result.trials, key=lambda trial: trial.scores["distance"]).number
+        min(result.trials, key=lambda trial: trial.scores["distance"].value).number
     ]
     assert config(tmp_path, 3).checkpoint_path == tmp_path / "owner--model.jsonl"
 
@@ -299,3 +307,23 @@ def test_resume_accepts_a_stored_config_that_holds_adjustable_fields(tmp_path: P
     resumed = read_run_state(config(tmp_path, 1, print_responses=True), ExistingStudy.resume)
 
     assert resumed == RunState(batch_size=4, response_prefix="P"), f"Got {resumed}."
+
+
+def test_study_logs_and_records_each_trial_with_its_baseline(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    model = ShiftModel(ShiftedOutputs())
+
+    with caplog.at_level(logging.INFO, logger="llm_ablater.study"):
+        result = run_study(
+            config(tmp_path, 1),
+            model,
+            ShiftMethod(model),
+            [DistanceScorer(), ReportedScorer()],
+            RunState(batch_size=4, response_prefix="P"),
+            ExistingStudy.resume,
+        )
+    trial = result.trials[0]
+    distance = trial.scores["distance"].text
+
+    assert trial.summary == f"distance: {distance} (baseline 0.30), reported: one (baseline one)", trial.summary
+    assert "Baseline scores: distance: 0.30, reported: one" in caplog.text, f"Got log {caplog.text}."
+    assert f"Trial 1 of 1: {trial.summary}" in caplog.text, f"Got log {caplog.text}."

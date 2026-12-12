@@ -38,6 +38,9 @@ class KLDivergence:
         logprobs = functional.log_softmax(evaluation.compute_logits(self.prompts), dim=-1)
         return functional.kl_div(logprobs, self.baseline, reduction="batchmean", log_target=True).item()
 
+    def format_score(self, value: float) -> str:
+        return f"{value:.3g}"
+
 
 def prepare_kl_divergence(settings: KLDivergenceConfig, model: OutputSource, system_prompt: str) -> KLDivergence:
     """Call before any edit."""

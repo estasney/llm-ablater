@@ -502,3 +502,17 @@ def test_run_config_rejects_bad_instance_names(
     """
     with pytest.raises(ValidationError, match=message):
         build_run_config(scorers, prompt_files)
+
+
+def test_each_scorer_formats_its_score(prompt_set: TextPromptSet) -> None:
+    keyword = prepare_keyword_rate(KeywordRateConfig(prompts=prompt_set), "s")
+    classifier = prepare_bert_classifier(
+        build_classifier_settings(prompt_set, model_commit="abc"), "s", FakeClassifier()
+    )
+    length = prepare_response_length(ResponseLengthConfig(prompts=prompt_set), "s")
+    benchmark = BenchmarkScore(BenchmarkScoreConfig(), FakeHarness(metrics={}))
+
+    assert keyword.format_score(2 / 3) == "2/3"
+    assert classifier.format_score(1 / 3) == "1/3"
+    assert length.format_score(508 / 3) == "169.3"
+    assert benchmark.format_score(0.75) == "0.7500"

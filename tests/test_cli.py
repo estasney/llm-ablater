@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 from llm_ablater.cli import app
 from llm_ablater.cli.deps import get_backend, get_prompter
 from llm_ablater.cli.menu import ModelAction, MoreTrials, TrialView
+from llm_ablater.evaluation import Score
 from llm_ablater.export import ExportKind
 from llm_ablater.methods.abliteration import AbliterationParameters
 from llm_ablater.run_config import RunConfig
@@ -25,7 +26,8 @@ def build_record(number: int, kl: float) -> Record:
     return TrialRecord[AbliterationParameters](
         number=number,
         parameters=AbliterationParameters(direction_index=1.5, weight_distributions={}),
-        scores={"KL divergence": kl},
+        scores={"KL divergence": Score(value=kl, text=f"{kl}")},
+        summary=f"KL divergence: {kl} (baseline 0)",
     )
 
 
@@ -50,7 +52,7 @@ class FakeBackend:
         self.events.append(f"search {existing.value} {config.study.n_trials}")
         trials = [build_record(0, 0.5), build_record(1, 0.25)]
         return StudyResult[AbliterationParameters](
-            baseline={"KL divergence": 0.0}, trials=trials, best=[trials[1], trials[0]]
+            baseline={"KL divergence": Score(value=0.0, text="0")}, trials=trials, best=[trials[1], trials[0]]
         )
 
     def apply_trial(self, session: str, number: int) -> None:
@@ -65,9 +67,9 @@ class FakeBackend:
         self.chats.append(list(messages))
         return self.replies.pop(0)
 
-    def evaluate(self, config: RunConfig, model_id: str) -> dict[str, float]:
+    def evaluate(self, config: RunConfig, model_id: str) -> dict[str, Score]:
         self.events.append(f"evaluate {model_id}")
-        return {"KL divergence": 0.125}
+        return {"KL divergence": Score(value=0.125, text="0.125")}
 
 
 @dataclass
@@ -322,7 +324,7 @@ def test_eval_prints_each_score() -> None:
     output = run_cli(build_cli(backend, FakePrompter([])), ["eval", str(EXAMPLE), "owner/other"])
 
     assert backend.events == ["evaluate owner/other"]
-    assert "KL divergence: 0.1250" in output, f"Got {output!r}."
+    assert "KL divergence: 0.125" in output, f"Got {output!r}."
 
 
 def test_invalid_config_exits_with_the_problems(tmp_path: Path) -> None:

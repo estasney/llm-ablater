@@ -103,6 +103,9 @@ class KeywordRate:
             log_responses(logging.getLogger(__name__), scored)
         return sum(matches) / len(self.prompts)
 
+    def format_score(self, value: float) -> str:
+        return f"{round(value * len(self.prompts))}/{len(self.prompts)}"
+
 
 def prepare_keyword_rate(settings: KeywordRateConfig, system_prompt: str) -> KeywordRate:
     return KeywordRate(settings, tuple(load_prompts(settings.prompts, system_prompt)))

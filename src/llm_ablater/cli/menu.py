@@ -12,6 +12,7 @@ from typing import Protocol, assert_never
 
 from pydantic import BaseModel
 
+from llm_ablater.evaluation import Score
 from llm_ablater.export import ExportKind, flatten_parameters
 from llm_ablater.quantization import NoQuantization
 from llm_ablater.run_config import RunConfig
@@ -50,7 +51,7 @@ class TrialView(Protocol):
     def parameters(self) -> BaseModel: ...
 
     @property
-    def scores(self) -> dict[str, float]: ...
+    def summary(self) -> str: ...
 
 
 class StudyView(Protocol):
@@ -80,7 +81,7 @@ class Backend[S](Protocol):
         """Next assistant message, shown as it streams."""
         ...
 
-    def evaluate(self, config: RunConfig, model_id: str) -> dict[str, float]:
+    def evaluate(self, config: RunConfig, model_id: str) -> dict[str, Score]:
         """Scores of another model against the configured baselines."""
         ...
 
@@ -108,8 +109,7 @@ class Prompter(Protocol):
 
 
 def format_trial_title(record: TrialView) -> str:
-    scores = ", ".join(f"{name}: {value:.4f}" for name, value in record.scores.items())
-    return f"[Trial {record.number + 1:>3}] {scores}"
+    return f"[Trial {record.number + 1:>3}] {record.summary}"
 
 
 def chat_with_model[S](backend: Backend[S], prompter: Prompter, session: S, system_prompt: str) -> None:

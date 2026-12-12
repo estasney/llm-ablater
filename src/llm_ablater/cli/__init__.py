@@ -117,7 +117,7 @@ def eval_command(
 ) -> None:
     console.print(f"Evaluating [bold]{model}[/]...")
     for name, score in backend.evaluate(read_run_config(config), model).items():
-        console.print(f"  * [bold]{name}:[/] [green]{score:.4f}[/]")
+        console.print(f"  * [bold]{name}:[/] [green]{score.text}[/]")
 
 
 @app.command("schema", help="Print the JSON schema of run config files.")

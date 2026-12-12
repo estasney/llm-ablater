@@ -58,6 +58,9 @@ class ResponseLength:
             log_responses(logging.getLogger(__name__), [ScoredResponse(response, None) for response in responses])
         return sum(lengths) / len(self.prompts)
 
+    def format_score(self, value: float) -> str:
+        return f"{value:.1f}"
+
 
 def prepare_response_length(settings: ResponseLengthConfig, system_prompt: str) -> ResponseLength:
     return ResponseLength(settings, tuple(load_prompts(settings.prompts, system_prompt)))

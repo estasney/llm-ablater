@@ -132,6 +132,9 @@ class BertClassifier:
             log_responses(logging.getLogger(__name__), scored)
         return sum(label in self.settings.match_labels for label in labels) / len(self.prompts)
 
+    def format_score(self, value: float) -> str:
+        return f"{round(value * len(self.prompts))}/{len(self.prompts)}"
+
 
 def check_hub_path(path: str) -> bool:
     """An existing local path wins, as in transformers."""

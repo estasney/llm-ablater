@@ -16,7 +16,7 @@ from optuna.trial import FrozenTrial, TrialState
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from llm_ablater.config import Direction, ResumeCheck
-from llm_ablater.evaluation import Evaluation, OutputSource, Scorer
+from llm_ablater.evaluation import Evaluation, OutputSource, Score, Scorer
 from llm_ablater.method import EditableModel, Method
 from llm_ablater.probe import RunState
 from llm_ablater.run_config import RunConfig
@@ -71,13 +71,14 @@ class TrialRecord[P: BaseModel](BaseModel):
 
     number: int
     parameters: P
-    scores: dict[str, float]
+    scores: dict[str, Score]
+    summary: str
 
 
 class StudyResult[P: BaseModel](BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    baseline: dict[str, float]
+    baseline: dict[str, Score]
     trials: list[TrialRecord[P]]
     best: list[TrialRecord[P]]
 
@@ -140,6 +141,17 @@ def compute_scores(scorers: list[Scorer], model: StudyModel) -> dict[str, float]
     return {scorer.name: scorer.compute_score(evaluation) for scorer in scorers}
 
 
+def format_scores(scorers: list[Scorer], values: dict[str, float]) -> dict[str, Score]:
+    return {
+        scorer.name: Score(value=values[scorer.name], text=scorer.format_score(values[scorer.name]))
+        for scorer in scorers
+    }
+
+
+def describe_scores(scores: dict[str, Score], baseline: dict[str, Score]) -> str:
+    return ", ".join(f"{name}: {score.text} (baseline {baseline[name].text})" for name, score in scores.items())
+
+
 def run_study[P: BaseModel](
     config: RunConfig,
     model: StudyModel,
@@ -151,8 +163,8 @@ def run_study[P: BaseModel](
     logger = logging.getLogger(__name__)
     objectives = [scorer for scorer in scorers if scorer.objective is not None]
     model.reset_adapters()
-    baseline = compute_scores(scorers, model)
-    logger.info("Baseline scores: %s", baseline)
+    baseline = format_scores(scorers, compute_scores(scorers, model))
+    logger.info("Baseline scores: %s", ", ".join(f"{name}: {score.text}" for name, score in baseline.items()))
 
     def score_trial(trial: Trial) -> tuple[float, ...]:
         model.reset_adapters()
@@ -161,7 +173,12 @@ def run_study[P: BaseModel](
         scores = compute_scores(scorers, model)
         trial.set_user_attr("parameters", parameters.model_dump(mode="json"))
         trial.set_user_attr("scores", scores)
-        logger.info("Trial %d of %d: %s", trial.number + 1, config.study.n_trials, scores)
+        logger.info(
+            "Trial %d of %d: %s",
+            trial.number + 1,
+            config.study.n_trials,
+            describe_scores(format_scores(scorers, scores), baseline),
+        )
         return tuple(scores[scorer.name] for scorer in objectives)
 
     optuna.logging.set_verbosity(optuna.logging.WARNING)
@@ -186,10 +203,12 @@ def run_study[P: BaseModel](
         study.set_user_attr("finished", value=True)
 
     def build_record(trial: FrozenTrial) -> TrialRecord[P]:
+        scores = format_scores(scorers, trial.user_attrs["scores"])
         return TrialRecord[P](
             number=trial.number,
             parameters=method.parameters_type.model_validate(trial.user_attrs["parameters"]),
-            scores=trial.user_attrs["scores"],
+            scores=scores,
+            summary=describe_scores(scores, baseline),
         )
 
     model.reset_adapters()

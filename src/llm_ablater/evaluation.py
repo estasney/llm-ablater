@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 from typing import Protocol
 
+from pydantic import BaseModel, ConfigDict
 from torch import Tensor
 
 from llm_ablater.config import Direction
@@ -42,3 +43,12 @@ class Scorer(Protocol):
         ...
 
     def compute_score(self, evaluation: Evaluation) -> float: ...
+
+    def format_score(self, value: float) -> str: ...
+
+
+class Score(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    value: float
+    text: str

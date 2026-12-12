@@ -8,6 +8,7 @@ from rich.console import Console
 
 from llm_ablater.cli.menu import ModelAction, MoreTrials
 from llm_ablater.cli.prompts import QuestionaryPrompter
+from llm_ablater.evaluation import Score
 from llm_ablater.export import ExportKind
 from llm_ablater.methods.abliteration import AbliterationParameters
 from llm_ablater.study import CheckpointStatus, ExistingStudy, TrialRecord
@@ -82,14 +83,15 @@ def test_trial_question_lists_the_trials_then_more_and_exit(monkeypatch: pytest.
     record = TrialRecord[AbliterationParameters](
         number=6,
         parameters=AbliterationParameters(direction_index=None, weight_distributions={}),
-        scores={"KL divergence": 0.5},
+        scores={"KL divergence": Score(value=0.5, text="0.5")},
+        summary="KL divergence: 0.5 (baseline 0)",
     )
     prompter, fake, _ = build_prompter(monkeypatch, [FakeQuestion(MoreTrials.more)])
 
     actual = prompter.select_trial([record])
 
     assert actual == MoreTrials.more
-    assert fake.asked[0][1] == ["[Trial   7] KL divergence: 0.5000", "Run additional trials", "Exit program"]
+    assert fake.asked[0][1] == ["[Trial   7] KL divergence: 0.5 (baseline 0)", "Run additional trials", "Exit program"]
 
 
 def test_additional_trials_question_asks_again_until_a_positive_number(monkeypatch: pytest.MonkeyPatch) -> None:

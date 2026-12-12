@@ -94,3 +94,6 @@ class BenchmarkScore:
             # Keep the batch size so later trials skip the search.
             self.batch_size = min(run.batch_sizes)
         return read_metric(run, self.settings.metric)
+
+    def format_score(self, value: float) -> str:
+        return f"{value:.4f}"
