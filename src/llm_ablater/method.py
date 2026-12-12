@@ -57,6 +57,9 @@ class EditableModel(Protocol):
 
 class Method[P: BaseModel](Protocol):
     @property
+    def name(self) -> str: ...
+
+    @property
     def lora_rank(self) -> int: ...
 
     @property

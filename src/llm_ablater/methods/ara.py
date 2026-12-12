@@ -97,6 +97,10 @@ class Ara:
         self.seed = seed
 
     @property
+    def name(self) -> str:
+        return "Arbitrary-Rank Ablation (ARA)"
+
+    @property
     def lora_rank(self) -> int:
         return self.settings.lora_rank
 

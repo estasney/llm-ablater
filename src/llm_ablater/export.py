@@ -21,7 +21,7 @@ from llm_ablater.config import ModelConfig
 from llm_ablater.evaluation import Score
 from llm_ablater.model import is_vision_model, select_auto_class
 from llm_ablater.run_config import RunConfig
-from llm_ablater.study import TrialRecord
+from llm_ablater.study import TrialRecord, flatten_parameters
 
 
 class SavedFiles(Protocol):
@@ -56,20 +56,6 @@ def load_base_card(model: ModelConfig) -> ModelCard | None:
         return ModelCard.load(model.id)
     path = Path(model.id) / "README.md"
     return ModelCard.load(path) if path.is_file() else None
-
-
-def flatten_parameters(values: dict[str, object], prefix: str = "") -> dict[str, str]:
-    """Nested names join with `.`. Floats show four decimals."""
-    rows: dict[str, str] = {}
-    for name, value in values.items():
-        match value:
-            case dict():
-                rows.update(flatten_parameters(cast(dict[str, object], value), f"{prefix}{name}."))
-            case float():
-                rows[f"{prefix}{name}"] = f"{value:.4f}"
-            case _:
-                rows[f"{prefix}{name}"] = f"{value}"
-    return rows
 
 
 def render_card_intro[P: BaseModel](model_id: str, record: TrialRecord[P], baseline: dict[str, Score]) -> str:

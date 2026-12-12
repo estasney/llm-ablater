@@ -1,6 +1,7 @@
 """Library entry points. The CLI uses them too."""
 
 import gc
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import assert_never
@@ -18,6 +19,7 @@ from llm_ablater.methods.abliteration import AbliterationConfig, AbliterationPar
 from llm_ablater.methods.ara import AraConfig, AraParameters, prepare_ara
 from llm_ablater.model import AdaptedModel, LoadedModel, TextModel, attach_adapters, build_module_io_reader, load_model
 from llm_ablater.probe import RunState, probe_run_state
+from llm_ablater.progress import read_memory_usage
 from llm_ablater.quantization import NoQuantization
 from llm_ablater.run_config import RunConfig, ScorerConfig
 from llm_ablater.scorers.benchmark_score import BenchmarkScore, BenchmarkScoreConfig, EvaluationHarness
@@ -49,7 +51,16 @@ class Ablation[P: BaseModel]:
         Best trials sort by each objective in turn, smallest first, as in Heretic.
         """
         with torch.inference_mode():
-            result = run_study(config, self.model, self.method, self.scorers, self.model.text.state, existing)
+            result = run_study(
+                config,
+                self.model,
+                self.method,
+                self.scorers,
+                self.model.text.state,
+                existing,
+                time.perf_counter,
+                read_memory_usage,
+            )
         names = [scorer.name for scorer in self.scorers if scorer.objective is not None]
         best = sorted(result.best, key=lambda record: tuple(record.scores[name].value for name in names))
         self.result = result.model_copy(update={"best": best})

@@ -124,10 +124,12 @@ class BertClassifier:
         if self.settings.print_responses:
             scored = [
                 ScoredResponse(
+                    prompt,
                     response,
+                    label,
                     judge_match(matched=label in self.settings.match_labels, objective=self.settings.objective),
                 )
-                for response, label in zip(responses, labels, strict=True)
+                for prompt, response, label in zip(self.prompts, responses, labels, strict=True)
             ]
             log_responses(logging.getLogger(__name__), scored)
         matched = sum(label in self.settings.match_labels for label in labels)

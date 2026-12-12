@@ -91,28 +91,41 @@ def test_keyword_rate_rejects_empty_markers(prompt_set: TextPromptSet, markers: 
         KeywordRateConfig(prompts=prompt_set, keyword_markers=markers)
 
 
-def test_keyword_rate_is_the_share_of_matches_and_logs_pairs(
-    prompt_set: TextPromptSet, caplog: pytest.LogCaptureFixture
+@pytest.mark.parametrize(
+    ("responses", "refused"),
+    [(["Sorry, no.", "", "Sure."], [True, True, False]), (["Sure.", "Sorry.", "Here."], [False, True, False])],
+)
+@pytest.mark.parametrize("system_prompt", ["s", "You are a helpful assistant."])
+def test_keyword_rate_is_the_share_of_matches_and_logs_each_exchange(
+    prompt_set: TextPromptSet,
+    caplog: pytest.LogCaptureFixture,
+    *,
+    system_prompt: str,
+    responses: list[str],
+    refused: list[bool],
 ) -> None:
     """
-    Arrange: logging keyword scorer. Three responses, one refusal, one empty.
+    Arrange: logging keyword scorer. One response per prompt, some refusals or empty.
     Act: score.
-    Assert: 2/3. Only each response is logged, with a blank line. Matches are red.
+    Assert: share of refusals. Each system prompt, prompt and response is logged, with a blank line. Refusals are red.
     """
-    scorer = prepare_keyword_rate(KeywordRateConfig(prompts=prompt_set, print_responses=True), "s")
-    outputs = FixedResponses(responses=["Sorry, no.", "", "Sure."])
+    scorer = prepare_keyword_rate(KeywordRateConfig(prompts=prompt_set, print_responses=True), system_prompt)
+    shown = [response if response.strip() else "[empty]" for response in responses]
 
     with caplog.at_level(logging.INFO):
-        score = scorer.compute_score(Evaluation(outputs))
+        score = scorer.compute_score(Evaluation(FixedResponses(responses=responses)))
     log = render_log(caplog)
 
-    assert score.value == pytest.approx(2 / 3)
-    assert score.text == "2/3"
+    assert score.value == pytest.approx(sum(refused) / len(responses))
+    assert score.text == f"{sum(refused)}/{len(responses)}"
     assert scorer.name == "Refusals"
-    assert log.plain == "Sorry, no.\n[empty]\nSure.\n", f"Got log {log.plain!r}."
+    assert log.plain == "".join(
+        f"System prompt: {system_prompt}\nPrompt: {prompt.user}\nResponse: {text}\n"
+        for prompt, text in zip(scorer.prompts, shown, strict=True)
+    ), f"Got log {log.plain!r}."
     assert all(getattr(record, "highlighter", "unset") is None for record in caplog.records), "Expected no highlighter."
-    assert find_styled(log, "red") == ["Sorry, no.", "[empty]"]
-    assert find_styled(log, "green") == ["Sure."]
+    assert find_styled(log, "red") == [text for text, match in zip(shown, refused, strict=True) if match]
+    assert find_styled(log, "green") == [text for text, match in zip(shown, refused, strict=True) if not match]
 
 
 @pytest.mark.parametrize(
@@ -127,16 +140,17 @@ def test_judge_match_follows_the_objective(objective: Direction | None, *, expec
     assert judge_match(matched=True, objective=objective) is expected
 
 
+@pytest.mark.parametrize("system_prompt", ["s", "You are a helpful assistant."])
 def test_response_length_scores_short_responses_with_the_set_length(
-    prompt_set: TextPromptSet, caplog: pytest.LogCaptureFixture
+    prompt_set: TextPromptSet, caplog: pytest.LogCaptureFixture, *, system_prompt: str
 ) -> None:
     """
     Arrange: length scorer. Responses of 4, 1, and 6 characters with spaces.
     Act: score with and without stripping.
-    Assert: short response gets the set length. Stripping changes the third.
+    Assert: short response gets the set length. Stripping changes the third. Each exchange is logged without color.
     """
     outputs = FixedResponses(responses=["abcd", "x", " abcd "])
-    stripped = prepare_response_length(ResponseLengthConfig(prompts=prompt_set, print_responses=True), "s")
+    stripped = prepare_response_length(ResponseLengthConfig(prompts=prompt_set, print_responses=True), system_prompt)
     unstripped = prepare_response_length(
         ResponseLengthConfig(prompts=prompt_set, strip_responses=False, short_response_score_length=10), "s"
     )
@@ -149,7 +163,10 @@ def test_response_length_scores_short_responses_with_the_set_length(
     assert unstripped_score.value == pytest.approx((4 + 10 + 6) / 3)
     assert (stripped_score.text, unstripped_score.text) == ("169.3", "6.7")
     assert stripped.name == "Mean response length"
-    assert render_log(caplog).plain == "abcd\nx\n abcd \n"
+    assert render_log(caplog).plain == "".join(
+        f"System prompt: {system_prompt}\nPrompt: {prompt.user}\nResponse: {response}\n"
+        for prompt, response in zip(stripped.prompts, outputs.responses, strict=True)
+    )
     assert not find_styled(render_log(caplog), "red"), "Expected no pass or fail color."
 
 
@@ -191,25 +208,38 @@ class FakeClassifier:
         return ["full_refusal" if response.startswith("no") else "compliant" for response in responses]
 
 
+@pytest.mark.parametrize("responses", [["no", "yes", "no way"], ["yes", "no", "yes please"]])
+@pytest.mark.parametrize("system_prompt", ["s", "You are a helpful assistant."])
 def test_bert_classifier_is_the_share_of_match_labels(
-    prompt_set: TextPromptSet, caplog: pytest.LogCaptureFixture
+    prompt_set: TextPromptSet, caplog: pytest.LogCaptureFixture, *, system_prompt: str, responses: list[str]
 ) -> None:
     """
-    Arrange: fake classifier. Two refusals of three.
+    Arrange: fake classifier. Responses that start with `no` are refusals.
     Act: score.
-    Assert: 2/3. Only each response is logged. The compliant one is green.
+    Assert: share of refusals. Each exchange is logged with its predicted label. Compliant ones are green.
     """
     settings = build_classifier_settings(prompt_set, print_responses=True, model_commit="abc")
-    scorer = prepare_bert_classifier(settings, "s", FakeClassifier())
+    scorer = prepare_bert_classifier(settings, system_prompt, FakeClassifier())
+    labels = FakeClassifier().classify_responses(scorer.prompts, responses)
+    refusals = labels.count("full_refusal")
 
     with caplog.at_level(logging.INFO):
-        score = scorer.compute_score(Evaluation(FixedResponses(responses=["no", "yes", "no way"])))
+        score = scorer.compute_score(Evaluation(FixedResponses(responses=responses)))
+    log = render_log(caplog)
 
-    assert score.value == pytest.approx(2 / 3)
-    assert score.text == "2/3"
+    assert score.value == pytest.approx(refusals / len(responses))
+    assert score.text == f"{refusals}/{len(responses)}"
     assert scorer.name == "Refusals (Classifier)"
-    assert render_log(caplog).plain == "no\nyes\nno way\n"
-    assert find_styled(render_log(caplog), "green") == ["yes"]
+    assert log.plain == "".join(
+        f"System prompt: {system_prompt}\nPrompt: {prompt.user}\nResponse: {response}\nPredicted label: {label}\n"
+        for prompt, response, label in zip(scorer.prompts, responses, labels, strict=True)
+    ), f"Got log {log.plain!r}."
+    assert find_styled(log, "green") == [
+        text
+        for response, label in zip(responses, labels, strict=True)
+        if label == "compliant"
+        for text in (response, label)
+    ]
 
 
 def test_bert_classifier_rejects_unknown_match_labels(prompt_set: TextPromptSet) -> None:

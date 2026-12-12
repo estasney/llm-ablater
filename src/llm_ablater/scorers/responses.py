@@ -6,11 +6,14 @@ from typing import assert_never
 from rich.markup import escape
 
 from llm_ablater.config import Direction
+from llm_ablater.prompts import Prompt
 
 
 @dataclass(frozen=True)
 class ScoredResponse:
+    prompt: Prompt
     response: str
+    label: str | None
     passed: bool | None
 
 
@@ -37,7 +40,19 @@ def format_scored_response(scored: ScoredResponse) -> str:
         case _:
             assert_never(scored.passed)
     response = escape(scored.response if scored.response.strip() else "[empty]")
-    return f"[{style}]{response}[/{style}]\n"
+    lines = [
+        f"[bold]System prompt:[/bold] {escape(scored.prompt.system)}",
+        f"[bold]Prompt:[/bold] {escape(scored.prompt.user)}",
+        f"[bold]Response:[/bold] [{style}]{response}[/{style}]",
+    ]
+    match scored.label:
+        case str() as label:
+            lines.append(f"[bold]Predicted label:[/bold] [{style}]{escape(label)}[/{style}]")
+        case None:
+            pass
+        case _:
+            assert_never(scored.label)
+    return "\n".join(lines) + "\n"
 
 
 def log_responses(logger: logging.Logger, scored_responses: Sequence[ScoredResponse]) -> None:
