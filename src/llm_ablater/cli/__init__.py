@@ -4,6 +4,8 @@ import warnings
 from pathlib import Path
 from typing import Annotated
 
+import datasets
+import huggingface_hub.utils
 import optuna
 import transformers
 import typer
@@ -25,12 +27,17 @@ app = DependentTyper(name="llm-ablater", no_args_is_help=True)
 
 @app.callback()
 def main() -> None:
-    """Route logs through rich. Show INFO from this package and WARNING from libraries. Silence the warnings Heretic silences."""
+    """Route logs through rich. Show INFO from this package and WARNING from libraries. Hide download progress bars. Silence the warnings Heretic silences."""
     logging.basicConfig(
-        level=logging.WARNING, format="%(message)s", datefmt="[%X]", handlers=[RichHandler(rich_tracebacks=True)]
+        level=logging.WARNING,
+        format="%(message)s",
+        datefmt="[%X]",
+        handlers=[RichHandler(show_level=False, show_path=False, rich_tracebacks=True)],
     )
     logging.getLogger("llm_ablater").setLevel(logging.INFO)
     transformers.logging.set_verbosity_error()
+    huggingface_hub.utils.disable_progress_bars()
+    datasets.disable_progress_bars()
     logging.getLogger("lm_eval").setLevel(logging.ERROR)
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     warnings.filterwarnings("ignore", category=ExperimentalWarning)

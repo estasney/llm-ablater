@@ -15,7 +15,7 @@ from transformers import AutoConfig, PretrainedConfig, pipeline
 from llm_ablater.config import Adjustable, Direction, InstanceName, name_instance
 from llm_ablater.evaluation import Evaluation
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
-from llm_ablater.scorers.responses import log_responses
+from llm_ablater.scorers.responses import ScoredResponse, judge_match, log_responses
 
 
 class BertClassifierConfig(BaseModel):
@@ -122,8 +122,14 @@ class BertClassifier:
         responses = evaluation.generate_responses(self.prompts)
         labels = self.classifier.classify_responses(self.prompts, responses)
         if self.settings.print_responses:
-            notes = [f"Predicted label: {label}" for label in labels]
-            log_responses(logging.getLogger(__name__), self.prompts, responses, notes)
+            scored = [
+                ScoredResponse(
+                    response,
+                    judge_match(matched=label in self.settings.match_labels, objective=self.settings.objective),
+                )
+                for response, label in zip(responses, labels, strict=True)
+            ]
+            log_responses(logging.getLogger(__name__), scored)
         return sum(label in self.settings.match_labels for label in labels) / len(self.prompts)
 
 
