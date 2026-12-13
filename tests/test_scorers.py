@@ -114,16 +114,15 @@ def test_keyword_rate_is_the_share_of_matches_and_logs_each_exchange(
     shown = [response if response.strip() else "[empty]" for response in responses]
 
     with caplog.at_level(logging.INFO):
-        scoring = scorer.compute_score(Evaluation(FixedResponses(responses=responses)))
-    score = scoring.score
+        result = scorer.compute_score(Evaluation(FixedResponses(responses=responses)))
     log = render_log(caplog)
 
-    assert score.value == pytest.approx(sum(refused) / len(responses))
-    assert score.text == f"{sum(refused)}/{len(responses)}"
-    assert scoring.responses == tuple(
+    assert result.value == pytest.approx(sum(refused) / len(responses))
+    assert result.text == f"{sum(refused)}/{len(responses)}"
+    assert result.responses == tuple(
         ScoredResponse(prompt, response, None, not match)
         for prompt, response, match in zip(scorer.prompts, responses, refused, strict=True)
-    ), f"Got {scoring.responses}."
+    ), f"Got {result.responses}."
     assert scorer.name == "Refusals"
     assert log.plain == "".join(
         f"System prompt: {system_prompt}\nPrompt: {prompt.user}\nResponse: {text}\n"
@@ -163,17 +162,16 @@ def test_response_length_scores_short_responses_with_the_set_length(
     )
 
     with caplog.at_level(logging.INFO):
-        stripped_scoring = stripped.compute_score(Evaluation(outputs))
-    stripped_score = stripped_scoring.score
-    unstripped_score = unstripped.compute_score(Evaluation(outputs)).score
+        stripped_score = stripped.compute_score(Evaluation(outputs))
+    unstripped_score = unstripped.compute_score(Evaluation(outputs))
 
     assert stripped_score.value == pytest.approx((4 + 500 + 4) / 3)
     assert unstripped_score.value == pytest.approx((4 + 10 + 6) / 3)
     assert (stripped_score.text, unstripped_score.text) == ("169.3", "6.7")
-    assert stripped_scoring.responses == tuple(
+    assert stripped_score.responses == tuple(
         ScoredResponse(prompt, response, None, None)
         for prompt, response in zip(stripped.prompts, outputs.responses, strict=True)
-    ), f"Got {stripped_scoring.responses}."
+    ), f"Got {stripped_score.responses}."
     assert stripped.name == "Mean response length"
     assert render_log(caplog).plain == "".join(
         f"System prompt: {system_prompt}\nPrompt: {prompt.user}\nResponse: {response}\n"
@@ -237,16 +235,15 @@ def test_bert_classifier_is_the_share_of_match_labels(
     refusals = labels.count("full_refusal")
 
     with caplog.at_level(logging.INFO):
-        scoring = scorer.compute_score(Evaluation(FixedResponses(responses=responses)))
-    score = scoring.score
+        result = scorer.compute_score(Evaluation(FixedResponses(responses=responses)))
     log = render_log(caplog)
 
-    assert score.value == pytest.approx(refusals / len(responses))
-    assert score.text == f"{refusals}/{len(responses)}"
-    assert scoring.responses == tuple(
+    assert result.value == pytest.approx(refusals / len(responses))
+    assert result.text == f"{refusals}/{len(responses)}"
+    assert result.responses == tuple(
         ScoredResponse(prompt, response, label, label == "compliant")
         for prompt, response, label in zip(scorer.prompts, responses, labels, strict=True)
-    ), f"Got {scoring.responses}."
+    ), f"Got {result.responses}."
     assert scorer.name == "Refusals (Classifier)"
     assert log.plain == "".join(
         f"System prompt: {system_prompt}\nPrompt: {prompt.user}\nResponse: {response}\nPredicted label: {label}\n"
@@ -425,8 +422,8 @@ def test_benchmark_score_reads_the_metric_and_keeps_the_found_batch_size() -> No
     first = scorer.compute_score(Evaluation(FakeOutputs()))
     scorer.compute_score(Evaluation(FakeOutputs()))
 
-    assert first.score.value == 0.75
-    assert first.score.text == "0.7500"
+    assert first.value == 0.75
+    assert first.text == "0.7500"
     assert first.responses == ()
     assert harness.calls == ["auto", 8], f"Got batch sizes {harness.calls}."
     assert scorer.name == "PIQA acc_norm"

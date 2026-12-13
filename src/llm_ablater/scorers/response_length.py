@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
 
 from llm_ablater.config import Adjustable, Direction, InstanceName, name_instance
-from llm_ablater.evaluation import Evaluation, Score, ScoredResponse, Scoring
+from llm_ablater.evaluation import Evaluation, ScoredResponse, ScorerResult
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
 from llm_ablater.scorers.responses import log_responses
 
@@ -51,7 +51,7 @@ class ResponseLength:
     def objective(self) -> Direction | None:
         return self.settings.objective
 
-    def compute_score(self, evaluation: Evaluation) -> Scoring:
+    def compute_score(self, evaluation: Evaluation) -> ScorerResult:
         responses = evaluation.generate_responses(self.prompts)
         lengths = [measure_response(response, self.settings) for response in responses]
         scored = tuple(
@@ -61,7 +61,7 @@ class ResponseLength:
         if self.settings.print_responses:
             log_responses(logging.getLogger(__name__), scored)
         mean = sum(lengths) / len(self.prompts)
-        return Scoring(Score(value=mean, text=f"{mean:.1f}"), scored)
+        return ScorerResult(value=mean, text=f"{mean:.1f}", responses=scored)
 
 
 def prepare_response_length(settings: ResponseLengthConfig, system_prompt: str) -> ResponseLength:

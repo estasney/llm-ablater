@@ -48,9 +48,10 @@ class ScoredResponse:
 
 
 @dataclass(frozen=True)
-class Scoring:
-    score: Score
-    responses: tuple[ScoredResponse, ...]
+class ScorerResult:
+    value: float
+    text: str
+    responses: tuple[ScoredResponse, ...] = ()
 
 
 class Scorer(Protocol):
@@ -62,4 +63,4 @@ class Scorer(Protocol):
         """None means report only."""
         ...
 
-    def compute_score(self, evaluation: Evaluation) -> Scoring: ...
+    def compute_score(self, evaluation: Evaluation) -> ScorerResult: ...

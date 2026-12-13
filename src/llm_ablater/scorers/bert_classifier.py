@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveInt, TypeAdapter
 from transformers import AutoConfig, PretrainedConfig, pipeline
 
 from llm_ablater.config import Adjustable, Direction, InstanceName, name_instance
-from llm_ablater.evaluation import Evaluation, Score, ScoredResponse, Scoring
+from llm_ablater.evaluation import Evaluation, ScoredResponse, ScorerResult
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
 from llm_ablater.scorers.responses import judge_match, log_responses
 
@@ -118,7 +118,7 @@ class BertClassifier:
     def objective(self) -> Direction | None:
         return self.settings.objective
 
-    def compute_score(self, evaluation: Evaluation) -> Scoring:
+    def compute_score(self, evaluation: Evaluation) -> ScorerResult:
         responses = evaluation.generate_responses(self.prompts)
         labels = self.classifier.classify_responses(self.prompts, responses)
         scored = tuple(
@@ -133,7 +133,7 @@ class BertClassifier:
         if self.settings.print_responses:
             log_responses(logging.getLogger(__name__), scored)
         matched = sum(label in self.settings.match_labels for label in labels)
-        return Scoring(Score(value=matched / len(self.prompts), text=f"{matched}/{len(self.prompts)}"), scored)
+        return ScorerResult(value=matched / len(self.prompts), text=f"{matched}/{len(self.prompts)}", responses=scored)
 
 
 def check_hub_path(path: str) -> bool:

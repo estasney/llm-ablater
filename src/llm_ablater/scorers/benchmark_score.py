@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, TypeAdapter
 from transformers import PreTrainedModel, PreTrainedTokenizerBase
 
 from llm_ablater.config import Direction, InstanceName, name_instance
-from llm_ablater.evaluation import Evaluation, Score, Scoring
+from llm_ablater.evaluation import Evaluation, ScorerResult
 
 
 class BenchmarkScoreConfig(BaseModel):
@@ -87,11 +87,11 @@ class BenchmarkScore:
     def objective(self) -> Direction | None:
         return self.settings.objective
 
-    def compute_score(self, evaluation: Evaluation) -> Scoring:
+    def compute_score(self, evaluation: Evaluation) -> ScorerResult:
         """Reads the model through the harness, not the evaluation."""
         run = self.harness.run_task(self.settings.task, self.batch_size or "auto")
         if self.batch_size == 0 and run.batch_sizes:
             # Keep the batch size so later trials skip the search.
             self.batch_size = min(run.batch_sizes)
         metric = read_metric(run, self.settings.metric)
-        return Scoring(Score(value=metric, text=f"{metric:.4f}"), ())
+        return ScorerResult(value=metric, text=f"{metric:.4f}")

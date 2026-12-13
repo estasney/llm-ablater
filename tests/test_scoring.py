@@ -53,14 +53,13 @@ def test_kl_divergence_is_zero_for_the_baseline_and_grows_with_change(prompt_fil
     outputs = FakeOutputs()
     scorer = prepare_kl_divergence(KLDivergenceConfig(prompts=TextPromptSet(source=prompt_files[0])), outputs, "s")
 
-    unchanged_scoring = scorer.compute_score(Evaluation(outputs))
-    unchanged = unchanged_scoring.score
+    unchanged = scorer.compute_score(Evaluation(outputs))
     outputs.shift = 2.0
-    changed = scorer.compute_score(Evaluation(outputs)).score
+    changed = scorer.compute_score(Evaluation(outputs))
 
     assert unchanged.value == pytest.approx(0.0, abs=1e-7), f"Expected 0 for the baseline, got {unchanged}."
     assert changed.value > 0.1, f"Expected a positive divergence, got {changed}."
     assert changed.text == f"{changed.value:.3g}", f"Got {changed}."
-    assert unchanged_scoring.responses == ()
+    assert unchanged.responses == ()
     assert scorer.name == "KL divergence"
     assert scorer.prompts[0] == Prompt("s", "w1 w2 w3"), "Expected the system prompt on each prompt."
