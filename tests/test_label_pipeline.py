@@ -112,9 +112,9 @@ def test_pipeline_is_the_share_of_match_labels_and_each_step_sees_only_unlabeled
     assert scorer.name == "Refusals (Classifier)"
     assert scorer.objective is objective
     assert log.plain == "".join(
-        f"System prompt: s\nPrompt: {prompt.user}\nResponse: {response}\nPredicted label: {label}\n"
+        f"System prompt: s\nPrompt: {prompt.user}\nResponse: {response}\nPredicted label: {label}"
+        + (" (high)\n" if confidence[0] in shown else "\n")
         + "".join(f"{detail.name}: {detail.value:.4g}\n" for detail in shown if isinstance(detail.value, float))
-        + "".join(f"{detail.name}: {detail.value}\n" for detail in shown if isinstance(detail.value, str))
         for prompt, response, label, shown in zip(scorer.prompts, responses, labels, details, strict=True)
     ), f"Got log {log.plain!r}."
 

@@ -5,7 +5,7 @@ from typing import assert_never
 from rich.markup import escape
 
 from llm_ablater.config import Direction
-from llm_ablater.evaluation import ScoredResponse
+from llm_ablater.evaluation import Detail, ScoredResponse
 
 
 def judge_match(*, matched: bool, objective: Direction | None) -> bool | None:
@@ -18,6 +18,29 @@ def judge_match(*, matched: bool, objective: Direction | None) -> bool | None:
             return None
         case _:
             assert_never(objective)
+
+
+def format_detail_value(value: float | str) -> str:
+    match value:
+        case str() as text:
+            return escape(text)
+        case float() | int() as number:
+            return f"{number:.4g}"
+        case _:
+            assert_never(value)
+
+
+def format_confidence(details: tuple[Detail, ...]) -> str:
+    """Confidence goes beside label. Two decimals."""
+    match next((detail.value for detail in details if detail.name == "Confidence"), None):
+        case float() | int() as number:
+            return f" ({number:.2f})"
+        case str() as text:
+            return f" ({escape(text)})"
+        case None:
+            return ""
+        case unknown:
+            assert_never(unknown)
 
 
 def format_scored_response(scored: ScoredResponse) -> str:
@@ -38,19 +61,14 @@ def format_scored_response(scored: ScoredResponse) -> str:
     ]
     match scored.label:
         case str() as label:
-            lines.append(f"[bold]Predicted label:[/bold] [{style}]{escape(label)}[/{style}]")
+            confidence = format_confidence(scored.details)
+            lines.append(f"[bold]Predicted label:[/bold] [{style}]{escape(label)}[/{style}]{confidence}")
         case None:
             pass
         case _:
             assert_never(scored.label)
-    for detail in scored.details:
-        match detail.value:
-            case str() as text:
-                lines.append(f"[bold]{escape(detail.name)}:[/bold] {escape(text)}")
-            case float() | int() as number:
-                lines.append(f"[bold]{escape(detail.name)}:[/bold] {number:.4g}")
-            case _:
-                assert_never(detail.value)
+    shown = (detail for detail in scored.details if scored.label is None or detail.name != "Confidence")
+    lines.extend(f"[bold]{escape(detail.name)}:[/bold] {format_detail_value(detail.value)}" for detail in shown)
     return "\n".join(lines) + "\n"
 
 

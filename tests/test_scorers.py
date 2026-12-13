@@ -39,7 +39,7 @@ from llm_ablater.scorers.label_pipeline import LabelPipelineConfig
 from llm_ablater.scorers.perplexity import PerplexityConfig
 from llm_ablater.scorers.response_length import ResponseLengthConfig, prepare_response_length
 from llm_ablater.scorers.response_scorers import ResponseScore
-from llm_ablater.scorers.responses import judge_match
+from llm_ablater.scorers.responses import format_scored_response, judge_match
 from tests.test_scoring import FakeOutputs
 
 
@@ -568,3 +568,28 @@ def test_run_config_rejects_bad_instance_names(
     """
     with pytest.raises(ValidationError, match=message):
         build_run_config(scorers, prompt_files)
+
+
+@pytest.mark.parametrize(
+    ("label", "details", "expected"),
+    [
+        (
+            "full_refusal",
+            (Detail("Confidence", 0.9731), Detail("Perplexity", 12.5)),
+            "label: full_refusal (0.97)\nPerplexity: 12.5\n",
+        ),
+        ("compliant", (), "label: compliant\n"),
+        (None, (Detail("Confidence", 0.9731),), "Response: r\nConfidence: 0.9731\n"),
+    ],
+)
+def test_confidence_shows_beside_label(label: str | None, details: tuple[Detail, ...], expected: str) -> None:
+    """
+    Arrange: scored response with or without label and confidence.
+    Act: format.
+    Assert: confidence beside label, two decimals, not repeated. No label, confidence stays own line.
+    """
+    scored = ScoredResponse(Prompt("s", "q"), "r", label, None, details)
+
+    shown = Text.from_markup(format_scored_response(scored)).plain
+
+    assert shown.endswith(expected), f"Got {shown!r}."
