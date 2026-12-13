@@ -12,11 +12,19 @@ from llm_ablater.scorers.benchmark_score import BenchmarkScoreConfig
 from llm_ablater.scorers.bert_classifier import BertClassifierConfig
 from llm_ablater.scorers.keyword_rate import KeywordRateConfig
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig
+from llm_ablater.scorers.label_pipeline import LabelPipelineConfig
+from llm_ablater.scorers.perplexity import PerplexityConfig
 from llm_ablater.scorers.response_length import ResponseLengthConfig
 
 type MethodConfig = Annotated[AbliterationConfig | AraConfig, Field(discriminator="kind")]
 type ScorerConfig = Annotated[
-    KLDivergenceConfig | KeywordRateConfig | BertClassifierConfig | ResponseLengthConfig | BenchmarkScoreConfig,
+    KLDivergenceConfig
+    | KeywordRateConfig
+    | BertClassifierConfig
+    | PerplexityConfig
+    | LabelPipelineConfig
+    | ResponseLengthConfig
+    | BenchmarkScoreConfig,
     Field(discriminator="kind"),
 ]
 

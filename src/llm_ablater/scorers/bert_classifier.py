@@ -1,6 +1,5 @@
 """Ported from Heretic (https://github.com/p-e-w/heretic), Copyright (C) 2025-2026 Philipp Emanuel Weidmann + contributors."""
 
-import logging
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Literal, Protocol, cast
@@ -13,18 +12,17 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveInt, TypeAdapter
 from transformers import AutoConfig, PretrainedConfig, pipeline
 
 from llm_ablater.config import Adjustable, Direction, InstanceName, name_instance
-from llm_ablater.evaluation import Evaluation, ScoredResponse, ScorerResult
+from llm_ablater.evaluation import Evaluation, ScorerResult
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
-from llm_ablater.scorers.responses import judge_match, log_responses
+from llm_ablater.scorers.labels import ResponseLabeler, reject_unknown_match_labels, score_labels
 
 
-class BertClassifierConfig(BaseModel):
+class BertLabelerConfig(BaseModel):
+    """Classifier fields. Used alone as a pipeline step."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     kind: Literal["bert_classifier"] = "bert_classifier"
-    instance_name: InstanceName | None = None
-    score_name: str = Field(description="Score name.", examples=["Refusals (Classifier)"])
-    prompts: PromptSet = Field(description="Prompts to score.")
     model: str = Field(description="Classifier model ID or path.", examples=["VINAY-UMRETHE/Refusal-Classifier-V2"])
     model_commit: str | None = Field(
         default=None,
@@ -35,24 +33,23 @@ class BertClassifierConfig(BaseModel):
         description="Classifier dtype. `auto` reads the model config.",
     )
     device_map: str | dict[str, int | str] = "auto"
-    match_labels: tuple[str, ...] = Field(
-        description="Labels that count as a match.", examples=[("full_refusal", "partial_refusal")]
-    )
     batch_size: PositiveInt = Field(default=16, description="Pairs per batch.")
     max_length: PositiveInt = Field(default=8192, description="Max tokens per input.")
     use_text_pairs: bool = Field(
         default=True,
         description="Classify prompt and response as a pair.",
     )
+
+
+class BertClassifierConfig(BertLabelerConfig):
+    instance_name: InstanceName | None = None
+    score_name: str = Field(description="Score name.", examples=["Refusals (Classifier)"])
+    prompts: PromptSet = Field(description="Prompts to score.")
+    match_labels: tuple[str, ...] = Field(
+        description="Labels that count as a match.", examples=[("full_refusal", "partial_refusal")]
+    )
     print_responses: Adjustable[bool] = Field(default=False, description="Log pairs with labels.")
     objective: Direction | None = Direction.minimize
-
-
-class ResponseClassifier(Protocol):
-    @property
-    def labels(self) -> frozenset[str]: ...
-
-    def classify_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str]: ...
 
 
 def build_classifier_inputs(
@@ -81,7 +78,7 @@ class ClassifierPipeline(Protocol):
 
 
 class PipelineClassifier:
-    def __init__(self, classifier: ClassifierPipeline, labels: frozenset[str], settings: BertClassifierConfig) -> None:
+    def __init__(self, classifier: ClassifierPipeline, labels: frozenset[str], settings: BertLabelerConfig) -> None:
         self.classifier = classifier
         self.known_labels = labels
         self.settings = settings
@@ -90,7 +87,7 @@ class PipelineClassifier:
     def labels(self) -> frozenset[str]:
         return self.known_labels
 
-    def classify_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str]:
+    def label_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str]:
         results = self.classifier(
             build_classifier_inputs(prompts, responses, use_text_pairs=self.settings.use_text_pairs),
             batch_size=self.settings.batch_size,
@@ -104,7 +101,7 @@ class PipelineClassifier:
 
 class BertClassifier:
     def __init__(
-        self, settings: BertClassifierConfig, prompts: tuple[Prompt, ...], classifier: ResponseClassifier
+        self, settings: BertClassifierConfig, prompts: tuple[Prompt, ...], classifier: ResponseLabeler
     ) -> None:
         self.settings = settings
         self.prompts = prompts
@@ -120,20 +117,14 @@ class BertClassifier:
 
     def compute_score(self, evaluation: Evaluation) -> ScorerResult:
         responses = evaluation.generate_responses(self.prompts)
-        labels = self.classifier.classify_responses(self.prompts, responses)
-        scored = tuple(
-            ScoredResponse(
-                prompt,
-                response,
-                label,
-                judge_match(matched=label in self.settings.match_labels, objective=self.settings.objective),
-            )
-            for prompt, response, label in zip(self.prompts, responses, labels, strict=True)
+        return score_labels(
+            self.prompts,
+            responses,
+            self.classifier.label_responses(self.prompts, responses),
+            self.settings.match_labels,
+            self.settings.objective,
+            print_responses=self.settings.print_responses,
         )
-        if self.settings.print_responses:
-            log_responses(logging.getLogger(__name__), scored)
-        matched = sum(label in self.settings.match_labels for label in labels)
-        return ScorerResult(value=matched / len(self.prompts), text=f"{matched}/{len(self.prompts)}", responses=scored)
 
 
 def check_hub_path(path: str) -> bool:
@@ -144,7 +135,7 @@ def check_hub_path(path: str) -> bool:
     return True
 
 
-def pin_classifier_commit(settings: BertClassifierConfig) -> str | None:
+def pin_classifier_commit(settings: BertLabelerConfig) -> str | None:
     """The set commit, else the hub's latest. Local models have none."""
     if settings.model_commit is not None or not check_hub_path(settings.model):
         return settings.model_commit
@@ -180,7 +171,7 @@ def resolve_classifier_dtype(
             return getattr(torch, name)
 
 
-def load_classifier(settings: BertClassifierConfig) -> PipelineClassifier:
+def load_classifier(settings: BertLabelerConfig) -> PipelineClassifier:
     commit = pin_classifier_commit(settings)
     # AutoConfig.from_pretrained is untyped.
     match cast(object, AutoConfig.from_pretrained(settings.model, revision=commit)):
@@ -200,9 +191,7 @@ def load_classifier(settings: BertClassifierConfig) -> PipelineClassifier:
 
 
 def prepare_bert_classifier(
-    settings: BertClassifierConfig, system_prompt: str, classifier: ResponseClassifier
+    settings: BertClassifierConfig, system_prompt: str, classifier: ResponseLabeler
 ) -> BertClassifier:
-    unknown = set(settings.match_labels) - classifier.labels
-    if unknown:
-        raise ValueError(f"Unknown match_labels: {sorted(unknown)}. Valid labels: {sorted(classifier.labels)}")
+    reject_unknown_match_labels(settings.match_labels, classifier.labels)
     return BertClassifier(settings, tuple(load_prompts(settings.prompts, system_prompt)), classifier)
