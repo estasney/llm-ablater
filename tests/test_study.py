@@ -21,7 +21,7 @@ from llm_ablater.methods.abliteration import AbliterationConfig
 from llm_ablater.probe import RunState
 from llm_ablater.progress import GpuMemory, MemoryUsage, describe_memory, format_duration
 from llm_ablater.prompts import Prompt, TextPromptSet
-from llm_ablater.response_file import DiscardedResponses, ResponseRow, open_response_writer
+from llm_ablater.response_store import NoResponseStore, StoredResponse, build_response_store
 from llm_ablater.run_config import RunConfig
 from llm_ablater.scorers.keyword_rate import KeywordRateConfig
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig
@@ -208,7 +208,7 @@ def study(
         existing,
         count().__next__,
         partial(MemoryUsage, resident=0, gpu=None),
-        open_response_writer(run_config),
+        build_response_store(run_config),
     )
     baseline = {name: score.value for name, score in result.baseline.items() if name != "echo"}
     assert baseline == {"distance": pytest.approx(0.3), "reported": 1.0}, f"Got baseline {result.baseline}."
@@ -233,7 +233,7 @@ def test_study_records_each_trial_with_its_parameters_and_scores(tmp_path: Path)
         ExistingStudy.resume,
         count().__next__,
         partial(MemoryUsage, resident=0, gpu=None),
-        DiscardedResponses(),
+        NoResponseStore(),
     )
 
     assert [trial.number for trial in result.trials] == [0, 1, 2], f"Got trials {result.trials}."
@@ -388,7 +388,7 @@ def test_study_logs_and_records_each_trial_with_its_baseline(
             ExistingStudy.resume,
             count().__next__,
             partial(MemoryUsage, resident=0, gpu=None),
-            DiscardedResponses(),
+            NoResponseStore(),
         )
     summaries = [
         f"distance: {trial.scores['distance'].text} (baseline {distance_baseline}), "
@@ -448,7 +448,7 @@ def test_study_logs_the_progress_of_each_trial(
             ExistingStudy.resume,
             iter(accumulate([0.0] + [trial_seconds] * new_trials)).__next__,
             lambda: memory,
-            DiscardedResponses(),
+            NoResponseStore(),
         )
     new_records = result.trials[completed:]
     expected = [
@@ -509,8 +509,8 @@ def test_resume_of_a_checkpoint_with_float_scores_asks_for_a_restart(
         study(tmp_path, completed_trials + 1)
 
 
-def read_rows(path: Path) -> list[ResponseRow]:
-    return [ResponseRow.model_validate_json(line) for line in path.read_text().splitlines()]
+def read_rows(path: Path) -> list[StoredResponse]:
+    return [StoredResponse.model_validate_json(line) for line in path.read_text().splitlines()]
 
 
 def test_study_without_a_responses_folder_stores_no_responses(tmp_path: Path) -> None:

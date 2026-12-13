@@ -125,7 +125,7 @@ class StudyConfig(BaseModel):
     )
 
     @model_validator(mode="after")
-    def keep_responses_apart(self) -> Self:
+    def require_separate_responses_dir(self) -> Self:
         if self.responses_dir is not None and self.responses_dir.resolve() == self.checkpoint_dir.resolve():
             raise ValueError("responses_dir must differ from checkpoint_dir")
         return self

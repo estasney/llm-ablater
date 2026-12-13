@@ -21,7 +21,7 @@ from llm_ablater.model import AdaptedModel, LoadedModel, TextModel, attach_adapt
 from llm_ablater.probe import RunState, probe_run_state
 from llm_ablater.progress import read_memory_usage
 from llm_ablater.quantization import NoQuantization
-from llm_ablater.response_file import open_response_writer
+from llm_ablater.response_store import build_response_store
 from llm_ablater.run_config import RunConfig, ScorerConfig
 from llm_ablater.scorers.benchmark_score import BenchmarkScore, BenchmarkScoreConfig, EvaluationHarness
 from llm_ablater.scorers.bert_classifier import BertClassifierConfig, load_classifier, prepare_bert_classifier
@@ -61,7 +61,7 @@ class Ablation[P: BaseModel]:
                 existing,
                 time.perf_counter,
                 read_memory_usage,
-                open_response_writer(config),
+                build_response_store(config),
             )
         names = [scorer.name for scorer in self.scorers if scorer.objective is not None]
         best = sorted(result.best, key=lambda record: tuple(record.scores[name].value for name in names))

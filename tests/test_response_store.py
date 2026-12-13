@@ -7,7 +7,7 @@ from hypothesis import strategies as st
 
 from llm_ablater.evaluation import ScoredResponse, ScorerResult
 from llm_ablater.prompts import Prompt
-from llm_ablater.response_file import JsonlResponseWriter, build_response_rows, compute_response_id
+from llm_ablater.response_store import JsonlResponseStore, build_stored_responses, compute_content_id
 
 
 @pytest.mark.parametrize(
@@ -24,7 +24,7 @@ def test_response_id_is_a_fixed_uuid5_of_the_pair(prompt: str, response: str, ex
     Act: compute the IDs.
     Assert: version 5. Equal to the recorded ID, so IDs match across runs and machines.
     """
-    response_id = compute_response_id(prompt, response)
+    response_id = compute_content_id(prompt, response)
 
     assert response_id.version == 5
     assert str(response_id) == expected, f"Got {response_id} for {(prompt, response)!r}."
@@ -37,7 +37,7 @@ def test_pairs_that_join_to_the_same_text_get_different_ids(head: str, moved: st
     Act: compute the IDs.
     Assert: the IDs differ.
     """
-    assert compute_response_id(head + moved, tail) != compute_response_id(head, moved + tail)
+    assert compute_content_id(head + moved, tail) != compute_content_id(head, moved + tail)
 
 
 @pytest.mark.parametrize("response", ["Sure.", "", "  \n"])
@@ -56,8 +56,8 @@ def test_rows_hold_one_scored_response_each_with_its_scorer_trial_and_model(resp
         "KL divergence": ScorerResult(value=0.1, text="0.1"),
     }
 
-    trial_rows = build_response_rows(results, 3, "owner/model")
-    baseline_rows = build_response_rows(results, None, "owner/model")
+    trial_rows = build_stored_responses(results, 3, "owner/model")
+    baseline_rows = build_stored_responses(results, None, "owner/model")
 
     fields = [
         (row.prompt, row.response, row.system_prompt, row.predicted_label, row.passed, row.scorer, row.trial)
@@ -70,33 +70,33 @@ def test_rows_hold_one_scored_response_each_with_its_scorer_trial_and_model(resp
         ("q", response, "sys b", None, None, "Mean response length", None),
     ], f"Got {fields}."
     assert {row.model for row in [*trial_rows, *baseline_rows]} == {"owner/model"}
-    assert {row.id for row in [*trial_rows, *baseline_rows]} == {compute_response_id("q", response)}
+    assert {row.id for row in [*trial_rows, *baseline_rows]} == {compute_content_id("q", response)}
 
 
-def test_writer_appends_whole_lines_with_every_key_and_no_label(tmp_path: Path) -> None:
+def test_store_appends_whole_lines_with_every_key_and_no_label(tmp_path: Path) -> None:
     """
-    Arrange: writer to a file in a missing folder. Scorer with one unjudged, empty response.
+    Arrange: JSONL store at a file in a missing folder. Scorer with one unjudged, empty response.
     Act: write the baseline, then a trial.
     Assert: folder made. Baseline line kept. One whole line per write, each with every key, null for unset values,
     no `label`.
     """
     path = tmp_path / "responses" / "owner--model.jsonl"
-    writer = JsonlResponseWriter(path, "owner/model")
+    store = JsonlResponseStore(path, "owner/model")
     results = {
         "Mean response length": ScorerResult(
             value=4.0, text="4.0", responses=(ScoredResponse(Prompt("s", "q"), "", None, None),)
         )
     }
 
-    writer.write_responses(None, results)
-    writer.write_responses(0, results)
+    store.append(None, results)
+    store.append(0, results)
 
     lines = path.read_text().splitlines()
     rows = [json.loads(line) for line in lines]
     assert path.read_text().endswith("\n")
     assert [row["trial"] for row in rows] == [None, 0], f"Got {rows}."
     assert rows[0] == {
-        "id": str(compute_response_id("q", "")),
+        "id": str(compute_content_id("q", "")),
         "prompt": "q",
         "response": "",
         "system_prompt": "s",

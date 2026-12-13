@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Annotated, Self, assert_never
+from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -41,16 +41,6 @@ class RunConfig(BaseModel):
     @property
     def checkpoint_path(self) -> Path:
         return self.study.checkpoint_dir / self.model_file_name
-
-    @property
-    def responses_path(self) -> Path | None:
-        match self.study.responses_dir:
-            case Path() as directory:
-                return directory / self.model_file_name
-            case None:
-                return None
-            case unknown:
-                assert_never(unknown)
 
     @model_validator(mode="after")
     def require_unique_instances(self) -> Self:
