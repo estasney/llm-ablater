@@ -44,11 +44,7 @@ study:
   responses_dir: responses
 ```
 
-The study appends to one JSONL file per model in that folder. The file has the checkpoint's name. The folder must differ from `checkpoint_dir`. A change to the option does not block a resume. A restart keeps the file.
-
-Each scorer that generates responses writes one row per prompt, after each completed trial and after the baseline. KL divergence and benchmark scorers write none. Each row holds `id`, `prompt`, `response`, `system_prompt`, `predicted_label`, `passed`, `scorer`, `trial` and `model`. `trial` is null for the baseline. Rows have no `label` key. Add one after review, then train with the file as a `jsonl` pair set.
-
-`id` is a UUID 5 of the user prompt and the response, so equal pairs share an ID across trials, runs and machines. Rows repeat. Deduplicate by `id`.
+The study appends each scored response to a JSONL file per model, named as the checkpoint. Add a `label` key to each row, then train with the file as a `jsonl` pair set. Rows repeat, so deduplicate by `id`.
 
 ## Credit
 
