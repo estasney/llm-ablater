@@ -587,11 +587,11 @@ def test_responses_folder_cannot_be_the_checkpoint_folder(responses_dir: str) ->
         StudyConfig(checkpoint_dir=Path("checkpoints"), responses_dir=Path(responses_dir))
 
 
-def test_ctrl_c_during_a_trial_stops_the_study_without_error(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+def test_ctrl_c_during_a_trial_raises_without_traceback_log(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     """
     Arrange: clock raises Ctrl+C in second trial.
     Act: run three trials.
-    Assert: no error, no traceback log. One trial kept. Checkpoint reads interrupted.
+    Assert: Ctrl+C raises. No traceback log. Checkpoint reads interrupted.
     """
     ticks = count()
 
@@ -603,8 +603,8 @@ def test_ctrl_c_during_a_trial_stops_the_study_without_error(tmp_path: Path, cap
 
     model = ShiftModel(ShiftedOutputs())
 
-    with caplog.at_level(logging.INFO):
-        result = run_study(
+    with caplog.at_level(logging.INFO), pytest.raises(KeyboardInterrupt):
+        run_study(
             config(tmp_path, 3),
             model,
             ShiftMethod(model),
@@ -616,7 +616,5 @@ def test_ctrl_c_during_a_trial_stops_the_study_without_error(tmp_path: Path, cap
             NoResponseStore(),
         )
 
-    assert [trial.number for trial in result.trials] == [0], f"Got trials {result.trials}."
-    assert "Study interrupted." in caplog.messages
     assert not [record for record in caplog.records if record.exc_info], caplog.text
     assert read_checkpoint_status(config(tmp_path, 3)) == CheckpointStatus.interrupted

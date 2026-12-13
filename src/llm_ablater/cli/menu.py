@@ -104,7 +104,7 @@ class Prompter(Protocol):
     def start_chat(self) -> None: ...
 
     def ask_chat_message(self) -> str | None:
-        """An empty message, Ctrl+C or Ctrl+D ends the chat."""
+        """An empty message or Ctrl+D ends the chat."""
         ...
 
 
@@ -113,15 +113,11 @@ def format_trial_title(record: TrialView) -> str:
 
 
 def chat_with_model[S](backend: Backend[S], prompter: Prompter, session: S, system_prompt: str) -> None:
-    """Ctrl+C during a response also ends the chat, as in Heretic."""
     prompter.start_chat()
     messages = [{"role": "system", "content": system_prompt}]
     while message := prompter.ask_chat_message():
         messages.append({"role": "user", "content": message})
-        try:
-            response = backend.chat(session, messages)
-        except KeyboardInterrupt:
-            return
+        response = backend.chat(session, messages)
         messages.append({"role": "assistant", "content": response})
 
 

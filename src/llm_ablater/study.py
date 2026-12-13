@@ -237,19 +237,18 @@ def run_study[P: BaseModel](
         return tuple(scores[scorer.name].value for scorer in objectives)
 
     def stop_on_interrupt(trial: Trial) -> tuple[float, ...]:
-        """Ctrl+C stops the study. Trial is pruned, as in Heretic. No traceback."""
+        """Ctrl+C prunes trial. Optuna logs failed trial with traceback, pruned trial without."""
         try:
             return score_trial(trial)
         except KeyboardInterrupt:
-            logger.info("Study interrupted.")
+            interrupted.append(trial.number)
             trial.study.stop()
             raise TrialPruned from None
 
-    try:
-        study.optimize(stop_on_interrupt, n_trials=max(config.study.n_trials - completed, 0))
-    except KeyboardInterrupt:
-        # Ctrl+C between trials.
-        logger.info("Study interrupted.")
+    interrupted: list[int] = []
+    study.optimize(stop_on_interrupt, n_trials=max(config.study.n_trials - completed, 0))
+    if interrupted:
+        raise KeyboardInterrupt
     if len(study.get_trials(states=(TrialState.COMPLETE,))) >= config.study.n_trials:
         study.set_user_attr("finished", value=True)
 

@@ -21,9 +21,6 @@ class FakeQuestion:
     answer: object
     raised: type[BaseException] | None = None
 
-    def ask(self) -> object:
-        return self.answer
-
     def unsafe_ask(self) -> object:
         if self.raised is not None:
             raise self.raised
@@ -146,25 +143,39 @@ def test_export_question_warns_about_ram_only_for_a_quantized_model(
     assert fake.asked[0][1][0].endswith("(requires sufficient RAM)") == warned
 
 
-def test_chat_message_ends_on_empty_text_or_interrupt(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_chat_message_ends_on_empty_text_or_eof(monkeypatch: pytest.MonkeyPatch) -> None:
     """
-    Arrange: message, empty, Ctrl+C, Ctrl+D.
-    Act: ask four.
+    Arrange: message, empty, Ctrl+D.
+    Act: ask three.
     Assert: the message, then None for each.
     """
-    answers = [
-        FakeQuestion("hi"),
-        FakeQuestion(""),
-        FakeQuestion(None, KeyboardInterrupt),
-        FakeQuestion(None, EOFError),
-    ]
+    answers = [FakeQuestion("hi"), FakeQuestion(""), FakeQuestion(None, EOFError)]
     prompter, _, console = build_prompter(monkeypatch, answers)
     prompter.start_chat()
 
-    actual = [prompter.ask_chat_message() for _ in range(4)]
+    actual = [prompter.ask_chat_message() for _ in range(3)]
 
-    assert actual == ["hi", None, None, None]
-    assert "Press Ctrl+C at any time" in console.export_text()
+    assert actual == ["hi", None, None]
+    assert "Send an empty message" in console.export_text()
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [QuestionaryPrompter.select_action, QuestionaryPrompter.ask_directory, QuestionaryPrompter.ask_chat_message],
+    ids=["select", "path", "chat"],
+)
+def test_ctrl_c_in_a_question_raises(
+    monkeypatch: pytest.MonkeyPatch, ask: Callable[[QuestionaryPrompter], object]
+) -> None:
+    """
+    Arrange: question raises Ctrl+C.
+    Act: ask.
+    Assert: Ctrl+C raises. Program exits.
+    """
+    prompter, _, _ = build_prompter(monkeypatch, [FakeQuestion(None, KeyboardInterrupt)])
+
+    with pytest.raises(KeyboardInterrupt):
+        ask(prompter)
 
 
 @pytest.mark.parametrize(
