@@ -21,7 +21,7 @@ from llm_ablater.methods.abliteration import AbliterationConfig
 from llm_ablater.probe import RunState
 from llm_ablater.progress import GpuMemory, MemoryUsage, describe_memory, format_duration
 from llm_ablater.prompts import Prompt, TextPromptSet
-from llm_ablater.response_store import NoResponseStore, StoredResponse, build_response_store
+from llm_ablater.response_store import JsonlResponseStore, NoResponseStore, StoredResponse, build_response_store
 from llm_ablater.run_config import RunConfig
 from llm_ablater.scorers.keyword_rate import KeywordRateConfig
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig
@@ -585,6 +585,33 @@ def test_responses_folder_cannot_be_the_checkpoint_folder(responses_dir: str) ->
     """
     with pytest.raises(ValueError, match="responses_dir must differ from checkpoint_dir"):
         StudyConfig(checkpoint_dir=Path("checkpoints"), responses_dir=Path(responses_dir))
+
+
+@pytest.mark.parametrize(("responses_file", "expected"), [(None, "owner--model.jsonl"), ("run.jsonl", "run.jsonl")])
+def test_responses_file_name_is_set_or_model_name(tmp_path: Path, responses_file: str | None, expected: str) -> None:
+    """
+    Arrange: responses folder, file name set or not.
+    Act: build store.
+    Assert: set name wins. Else model name.
+    """
+    base = config(tmp_path / "checkpoints", 1, responses_dir=tmp_path / "responses")
+    run_config = base.model_copy(update={"study": base.study.model_copy(update={"responses_file": responses_file})})
+
+    store = build_response_store(run_config)
+
+    assert isinstance(store, JsonlResponseStore)
+    assert store.path == tmp_path / "responses" / expected
+
+
+@pytest.mark.parametrize("responses_file", ["sub/run.jsonl", "../run.jsonl", "/tmp/run.jsonl"])
+def test_responses_file_cannot_be_a_path(responses_file: str) -> None:
+    """
+    Arrange: file name with folders.
+    Act: build the study config.
+    Assert: fails.
+    """
+    with pytest.raises(ValueError, match="responses_file must be a file name"):
+        StudyConfig(responses_file=responses_file)
 
 
 def test_ctrl_c_during_a_trial_raises_without_traceback_log(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:

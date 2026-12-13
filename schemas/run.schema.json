@@ -1521,6 +1521,22 @@
           "default": null,
           "description": "Folder for scored responses, JSONL file per model.",
           "title": "Responses Dir"
+        },
+        "responses_file": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "File name in responses_dir. None uses model name.",
+          "examples": [
+            "refusals.jsonl"
+          ],
+          "title": "Responses File"
         }
       },
       "title": "StudyConfig",
@@ -1628,7 +1644,8 @@
         "n_startup_trials": 30,
         "seed": 0,
         "checkpoint_dir": "checkpoints",
-        "responses_dir": null
+        "responses_dir": null,
+        "responses_file": null
       }
     },
     "quantization": {

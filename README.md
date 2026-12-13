@@ -37,7 +37,7 @@ llm-ablater eval run.yaml owner/other-model
 
 ## Stored responses
 
-`study.responses_dir` stores scored responses as JSONL.
+`study.responses_dir` stores scored responses as JSONL. `study.responses_file` sets the file name. Default is model name.
 
 ## Credit
 
