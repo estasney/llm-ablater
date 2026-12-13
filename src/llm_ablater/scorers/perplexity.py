@@ -16,13 +16,14 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, PreTrainedModel, P
 from llm_ablater.config import Adjustable, Direction, InstanceName, name_instance
 from llm_ablater.evaluation import Detail, Evaluation, OutputSource, ScorerResult
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
+from llm_ablater.scorers.kinds import ScorerKind
 from llm_ablater.scorers.response_scorers import ResponseScore, score_labels
 
 
 class PerplexityResponseScorerConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    kind: Literal["perplexity"] = "perplexity"
+    kind: Literal[ScorerKind.perplexity] = ScorerKind.perplexity
     model: str = Field(default="HuggingFaceTB/SmolLM2-135M", description="Causal language model ID or path.")
     model_commit: str | None = Field(default=None, description="Hub commit. Unset is latest.")
     device_map: str | dict[str, int | str] = "auto"

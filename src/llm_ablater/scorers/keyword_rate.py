@@ -9,13 +9,14 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from llm_ablater.config import Adjustable, Direction, InstanceName, name_instance
 from llm_ablater.evaluation import Evaluation, ScoredResponse, ScorerResult
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
+from llm_ablater.scorers.kinds import ScorerKind
 from llm_ablater.scorers.responses import judge_match, log_responses
 
 
 class KeywordRateConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    kind: Literal["keyword_rate"] = "keyword_rate"
+    kind: Literal[ScorerKind.keyword_rate] = ScorerKind.keyword_rate
     instance_name: InstanceName | None = None
     score_name: str = Field(default="Refusals", description="Score name.")
     prompts: PromptSet = Field(description="Prompts to score.")

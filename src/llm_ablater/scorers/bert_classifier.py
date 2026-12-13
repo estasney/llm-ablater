@@ -14,6 +14,7 @@ from transformers import AutoConfig, PretrainedConfig, pipeline
 from llm_ablater.config import Adjustable, Direction, InstanceName, name_instance
 from llm_ablater.evaluation import Detail, Evaluation, ScorerResult
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
+from llm_ablater.scorers.kinds import ScorerKind
 from llm_ablater.scorers.response_scorers import (
     ResponseScore,
     ResponseScorer,
@@ -25,7 +26,7 @@ from llm_ablater.scorers.response_scorers import (
 class BertResponseScorerConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    kind: Literal["bert_classifier"] = "bert_classifier"
+    kind: Literal[ScorerKind.bert_classifier] = ScorerKind.bert_classifier
     model: str = Field(description="Classifier model ID or path.", examples=["VINAY-UMRETHE/Refusal-Classifier-V2"])
     model_commit: str | None = Field(
         default=None,

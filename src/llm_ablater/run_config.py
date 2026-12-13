@@ -52,7 +52,7 @@ class RunConfig(BaseModel):
 
     @model_validator(mode="after")
     def require_unique_instances(self) -> Self:
-        keys = [(scorer.kind, scorer.instance_name) for scorer in self.scorers]
+        keys = [(scorer.kind.value, scorer.instance_name) for scorer in self.scorers]
         duplicates = sorted({key for key in keys if keys.count(key) > 1}, key=str)
         if duplicates:
             raise ValueError(f"duplicate scorer instances {duplicates}. Give each one a unique instance_name.")

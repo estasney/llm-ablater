@@ -9,12 +9,13 @@ from transformers import PreTrainedModel, PreTrainedTokenizerBase
 
 from llm_ablater.config import Direction, InstanceName, name_instance
 from llm_ablater.evaluation import Evaluation, ScorerResult
+from llm_ablater.scorers.kinds import ScorerKind
 
 
 class BenchmarkScoreConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    kind: Literal["benchmark_score"] = "benchmark_score"
+    kind: Literal[ScorerKind.benchmark_score] = ScorerKind.benchmark_score
     instance_name: InstanceName | None = None
     score_name: str = Field(default="PIQA acc_norm", description="Score name.")
     task: str = Field(default="piqa", description="Harness task ID.")

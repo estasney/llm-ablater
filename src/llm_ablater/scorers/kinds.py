@@ -1,0 +1,11 @@
+from enum import StrEnum
+
+
+class ScorerKind(StrEnum):
+    kl_divergence = "kl_divergence"
+    keyword_rate = "keyword_rate"
+    bert_classifier = "bert_classifier"
+    perplexity = "perplexity"
+    label_pipeline = "label_pipeline"
+    response_length = "response_length"
+    benchmark_score = "benchmark_score"

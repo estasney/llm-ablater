@@ -9,6 +9,7 @@ from llm_ablater.config import Adjustable, Direction, InstanceName, name_instanc
 from llm_ablater.evaluation import Evaluation, OutputSource, ScorerResult
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
 from llm_ablater.scorers.bert_classifier import BertResponseScorerConfig
+from llm_ablater.scorers.kinds import ScorerKind
 from llm_ablater.scorers.perplexity import (
     PerplexityMeter,
     PerplexityResponseScorerConfig,
@@ -27,7 +28,7 @@ type StepConfig = Annotated[PerplexityResponseScorerConfig | BertResponseScorerC
 class LabelPipelineConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    kind: Literal["label_pipeline"] = "label_pipeline"
+    kind: Literal[ScorerKind.label_pipeline] = ScorerKind.label_pipeline
     instance_name: InstanceName | None = None
     score_name: str = Field(description="Score name.", examples=["Refusals (Classifier)"])
     prompts: PromptSet = Field(description="Prompts to score.")
