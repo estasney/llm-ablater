@@ -299,18 +299,20 @@ def test_chat_keeps_the_history_until_an_empty_message() -> None:
     assert prompter.asked[2] == "start chat"
 
 
-def test_interrupt_during_a_reply_ends_the_chat() -> None:
+def test_interrupt_during_a_reply_exits_without_traceback() -> None:
     """
-    Arrange: reply is interrupted. Chat one message, go back, exit.
+    Arrange: reply is interrupted. Chat one message.
     Act: run.
-    Assert: action menu returns after the interrupt.
+    Assert: exit code 130. No traceback. No more questions.
     """
     backend = FakeBackend(interrupt_chat=True)
-    prompter = FakePrompter([0, ModelAction.chat, "hi", None, None])
+    prompter = FakePrompter([0, ModelAction.chat, "hi"])
 
-    run_cli(build_cli(backend, prompter), ["run", str(EXAMPLE)])
+    result = CliRunner().invoke(build_cli(backend, prompter), ["run", str(EXAMPLE)])
 
-    assert prompter.asked == ["trial [1, 0]", "action", "start chat", "message", "action", "trial [1, 0]"]
+    assert result.exit_code == 130, result.output
+    assert "Traceback" not in result.output
+    assert prompter.asked == ["trial [1, 0]", "action", "start chat", "message"]
 
 
 def test_eval_prints_each_score() -> None:
