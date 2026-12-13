@@ -49,6 +49,10 @@ class PerplexityConfig(PerplexityResponseScorerConfig):
     objective: Direction | None = Direction.minimize
 
 
+PerplexityListAdapter = TypeAdapter(list[float])
+TokenRowsAdapter = TypeAdapter(list[list[int]])
+
+
 class PerplexityMeter(Protocol):
     def measure_perplexities(self, responses: Sequence[str]) -> list[float]: ...
 
@@ -60,7 +64,7 @@ def compute_perplexities(logits: Tensor, token_ids: Tensor, mask: Tensor) -> lis
     counts = scored.sum(dim=1)
     perplexities = ((losses * scored).sum(dim=1) / counts).exp()
     # tolist is untyped.
-    return TypeAdapter(list[float]).validate_python(torch.where(counts > 0, perplexities, math.inf).tolist())
+    return PerplexityListAdapter.validate_python(torch.where(counts > 0, perplexities, math.inf).tolist())
 
 
 class CausalPerplexity:
@@ -88,9 +92,7 @@ class CausalPerplexity:
             list(responses), add_special_tokens=False, truncation=True, max_length=self.settings.max_length
         )
         # Tokenizer output is untyped.
-        rows = [
-            [self.start_token, *tokens] for tokens in TypeAdapter(list[list[int]]).validate_python(encoded["input_ids"])
-        ]
+        rows = [[self.start_token, *tokens] for tokens in TokenRowsAdapter.validate_python(encoded["input_ids"])]
         width = max(len(row) for row in rows)
         device = self.network.device
         # Padding is masked, so any token works.

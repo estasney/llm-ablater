@@ -74,6 +74,9 @@ class ClassifierResult(BaseModel):
     score: float
 
 
+ClassifierResultListAdapter = TypeAdapter(list[ClassifierResult])
+
+
 class ClassifierPipeline(Protocol):
     def __call__(
         self, inputs: list[dict[str, str]] | list[str], *, batch_size: int, truncation: bool, max_length: int
@@ -100,7 +103,7 @@ class PipelineClassifier:
             max_length=self.settings.max_length,
         )
         # Pipeline output is untyped. Expect one label per input.
-        parsed = TypeAdapter(list[ClassifierResult]).validate_python(results)
+        parsed = ClassifierResultListAdapter.validate_python(results)
         return [ResponseScore(result.label, (Detail("Confidence", result.score),)) for result in parsed]
 
 
