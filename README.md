@@ -37,14 +37,7 @@ llm-ablater eval run.yaml owner/other-model
 
 ## Stored responses
 
-Set `study.responses_dir` to store each scored response for classifier training. Unset stores nothing.
-
-```yaml
-study:
-  responses_dir: responses
-```
-
-The study appends each scored response to a JSONL file per model, named as the checkpoint. Add a `label` key to each row, then train with the file as a `jsonl` pair set. Rows repeat, so deduplicate by `id`.
+`study.responses_dir` stores scored responses as JSONL.
 
 ## Credit
 
