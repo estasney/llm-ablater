@@ -8,13 +8,14 @@ from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
 from llm_ablater.config import Adjustable, Direction, InstanceName, name_instance
 from llm_ablater.evaluation import Evaluation, ScoredResponse, ScorerResult
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
+from llm_ablater.scorers.kinds import ScorerKind
 from llm_ablater.scorers.responses import log_responses
 
 
 class ResponseLengthConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    kind: Literal["response_length"] = "response_length"
+    kind: Literal[ScorerKind.response_length] = ScorerKind.response_length
     instance_name: InstanceName | None = None
     prompts: PromptSet = Field(description="Prompts to score.")
     strip_responses: bool = Field(default=True, description="Strip whitespace before measuring.")

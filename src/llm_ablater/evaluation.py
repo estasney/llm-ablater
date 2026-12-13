@@ -40,11 +40,18 @@ class Score:
 
 
 @dataclass(frozen=True)
+class Detail:
+    name: str
+    value: float | str
+
+
+@dataclass(frozen=True)
 class ScoredResponse:
     prompt: Prompt
     response: str
     label: str | None
     passed: bool | None
+    details: tuple[Detail, ...] = ()
 
 
 @dataclass(frozen=True)

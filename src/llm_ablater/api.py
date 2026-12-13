@@ -27,6 +27,8 @@ from llm_ablater.scorers.benchmark_score import BenchmarkScore, BenchmarkScoreCo
 from llm_ablater.scorers.bert_classifier import BertClassifierConfig, load_classifier, prepare_bert_classifier
 from llm_ablater.scorers.keyword_rate import KeywordRateConfig, prepare_keyword_rate
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig, prepare_kl_divergence
+from llm_ablater.scorers.label_pipeline import LabelPipelineConfig, prepare_label_pipeline
+from llm_ablater.scorers.perplexity import PerplexityConfig, load_perplexity_meter, prepare_perplexity
 from llm_ablater.scorers.response_length import ResponseLengthConfig, prepare_response_length
 from llm_ablater.study import ExistingStudy, StudyResult, TrialRecord, read_run_state, run_scorers, run_study
 
@@ -233,6 +235,10 @@ def prepare_scorer(config: ScorerConfig, loaded: LoadedModel, text: TextModel, s
             return prepare_keyword_rate(config, system_prompt)
         case BertClassifierConfig():
             return prepare_bert_classifier(config, system_prompt, load_classifier(config))
+        case PerplexityConfig():
+            return prepare_perplexity(config, text, system_prompt, load_perplexity_meter(config))
+        case LabelPipelineConfig():
+            return prepare_label_pipeline(config, text, system_prompt, load_classifier, load_perplexity_meter)
         case ResponseLengthConfig():
             return prepare_response_length(config, system_prompt)
         case BenchmarkScoreConfig():

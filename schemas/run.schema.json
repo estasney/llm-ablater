@@ -123,6 +123,27 @@
       "title": "AraConfig",
       "type": "object"
     },
+    "BaselineThreshold": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "baseline",
+          "default": "baseline",
+          "title": "Kind",
+          "type": "string"
+        },
+        "percentile": {
+          "default": 99,
+          "description": "Percentile of base model perplexities, read before any edit, used as the threshold.",
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Percentile",
+          "type": "number"
+        }
+      },
+      "title": "BaselineThreshold",
+      "type": "object"
+    },
     "BenchmarkScoreConfig": {
       "additionalProperties": false,
       "properties": {
@@ -192,6 +213,81 @@
           "title": "Kind",
           "type": "string"
         },
+        "model": {
+          "description": "Classifier model ID or path.",
+          "examples": [
+            "VINAY-UMRETHE/Refusal-Classifier-V2"
+          ],
+          "title": "Model",
+          "type": "string"
+        },
+        "model_commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Hub commit. Unset is latest.",
+          "title": "Model Commit"
+        },
+        "dtype": {
+          "default": "auto",
+          "description": "Classifier dtype. `auto` reads the model config.",
+          "enum": [
+            "auto",
+            "bfloat16",
+            "float16",
+            "float32"
+          ],
+          "title": "Dtype",
+          "type": "string"
+        },
+        "device_map": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "type": "object"
+            }
+          ],
+          "default": "auto",
+          "title": "Device Map"
+        },
+        "batch_size": {
+          "default": 16,
+          "description": "Pairs per batch.",
+          "exclusiveMinimum": 0,
+          "title": "Batch Size",
+          "type": "integer"
+        },
+        "max_length": {
+          "default": 8192,
+          "description": "Max tokens per input.",
+          "exclusiveMinimum": 0,
+          "title": "Max Length",
+          "type": "integer"
+        },
+        "use_text_pairs": {
+          "default": true,
+          "description": "Classify prompt and response as a pair.",
+          "title": "Use Text Pairs",
+          "type": "boolean"
+        },
         "instance_name": {
           "anyOf": [
             {
@@ -214,6 +310,56 @@
         "prompts": {
           "$ref": "#/$defs/PromptSet",
           "description": "Prompts to score."
+        },
+        "match_labels": {
+          "description": "Labels that count as a match.",
+          "examples": [
+            [
+              "full_refusal",
+              "partial_refusal"
+            ]
+          ],
+          "items": {
+            "type": "string"
+          },
+          "title": "Match Labels",
+          "type": "array"
+        },
+        "print_responses": {
+          "default": false,
+          "description": "Log pairs with labels.",
+          "title": "Print Responses",
+          "type": "boolean"
+        },
+        "objective": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Direction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "minimize"
+        }
+      },
+      "required": [
+        "model",
+        "score_name",
+        "prompts",
+        "match_labels"
+      ],
+      "title": "BertClassifierConfig",
+      "type": "object"
+    },
+    "BertResponseScorerConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "bert_classifier",
+          "default": "bert_classifier",
+          "title": "Kind",
+          "type": "string"
         },
         "model": {
           "description": "Classifier model ID or path.",
@@ -270,20 +416,6 @@
           "default": "auto",
           "title": "Device Map"
         },
-        "match_labels": {
-          "description": "Labels that count as a match.",
-          "examples": [
-            [
-              "full_refusal",
-              "partial_refusal"
-            ]
-          ],
-          "items": {
-            "type": "string"
-          },
-          "title": "Match Labels",
-          "type": "array"
-        },
         "batch_size": {
           "default": 16,
           "description": "Pairs per batch.",
@@ -303,32 +435,12 @@
           "description": "Classify prompt and response as a pair.",
           "title": "Use Text Pairs",
           "type": "boolean"
-        },
-        "print_responses": {
-          "default": false,
-          "description": "Log pairs with labels.",
-          "title": "Print Responses",
-          "type": "boolean"
-        },
-        "objective": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Direction"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": "minimize"
         }
       },
       "required": [
-        "score_name",
-        "prompts",
-        "model",
-        "match_labels"
+        "model"
       ],
-      "title": "BertClassifierConfig",
+      "title": "BertResponseScorerConfig",
       "type": "object"
     },
     "Bnb4bitQuantization": {
@@ -366,6 +478,28 @@
       ],
       "title": "Direction",
       "type": "string"
+    },
+    "FixedThreshold": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "fixed",
+          "default": "fixed",
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "description": "Perplexity above this gets the label.",
+          "exclusiveMinimum": 0,
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "FixedThreshold",
+      "type": "object"
     },
     "GenerationConfig": {
       "additionalProperties": false,
@@ -691,6 +825,89 @@
       "title": "KeywordRateConfig",
       "type": "object"
     },
+    "LabelPipelineConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "label_pipeline",
+          "default": "label_pipeline",
+          "title": "Kind",
+          "type": "string"
+        },
+        "instance_name": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InstanceName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "score_name": {
+          "description": "Score name.",
+          "examples": [
+            "Refusals (Classifier)"
+          ],
+          "title": "Score Name",
+          "type": "string"
+        },
+        "prompts": {
+          "$ref": "#/$defs/PromptSet",
+          "description": "Prompts to score."
+        },
+        "steps": {
+          "description": "Response scorers, run in order. Each sees only the responses with no label yet.",
+          "items": {
+            "$ref": "#/$defs/StepConfig"
+          },
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        },
+        "match_labels": {
+          "description": "Labels that count as a match.",
+          "examples": [
+            [
+              "full_refusal",
+              "partial_refusal",
+              "incoherent"
+            ]
+          ],
+          "items": {
+            "type": "string"
+          },
+          "title": "Match Labels",
+          "type": "array"
+        },
+        "print_responses": {
+          "default": false,
+          "description": "Log pairs with labels.",
+          "title": "Print Responses",
+          "type": "boolean"
+        },
+        "objective": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Direction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "minimize"
+        }
+      },
+      "required": [
+        "score_name",
+        "prompts",
+        "steps",
+        "match_labels"
+      ],
+      "title": "LabelPipelineConfig",
+      "type": "object"
+    },
     "MethodConfig": {
       "discriminator": {
         "mapping": {
@@ -797,6 +1014,239 @@
         }
       },
       "title": "NoQuantization",
+      "type": "object"
+    },
+    "PerplexityConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "perplexity",
+          "default": "perplexity",
+          "title": "Kind",
+          "type": "string"
+        },
+        "model": {
+          "default": "HuggingFaceTB/SmolLM2-135M",
+          "description": "Causal language model ID or path.",
+          "title": "Model",
+          "type": "string"
+        },
+        "model_commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Hub commit. Unset is latest.",
+          "title": "Model Commit"
+        },
+        "device_map": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "type": "object"
+            }
+          ],
+          "default": "auto",
+          "title": "Device Map"
+        },
+        "batch_size": {
+          "default": 16,
+          "description": "Responses per batch.",
+          "exclusiveMinimum": 0,
+          "title": "Batch Size",
+          "type": "integer"
+        },
+        "max_length": {
+          "default": 1024,
+          "description": "Max tokens per response.",
+          "exclusiveMinimum": 0,
+          "title": "Max Length",
+          "type": "integer"
+        },
+        "label": {
+          "default": "incoherent",
+          "description": "Label for responses above the threshold.",
+          "title": "Label",
+          "type": "string"
+        },
+        "threshold": {
+          "default": {
+            "kind": "baseline",
+            "percentile": 99.0
+          },
+          "discriminator": {
+            "mapping": {
+              "baseline": "#/$defs/BaselineThreshold",
+              "fixed": "#/$defs/FixedThreshold"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FixedThreshold"
+            },
+            {
+              "$ref": "#/$defs/BaselineThreshold"
+            }
+          ],
+          "title": "Threshold"
+        },
+        "instance_name": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InstanceName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "score_name": {
+          "default": "Incoherent responses",
+          "description": "Score name.",
+          "title": "Score Name",
+          "type": "string"
+        },
+        "prompts": {
+          "$ref": "#/$defs/PromptSet",
+          "description": "Prompts to score."
+        },
+        "print_responses": {
+          "default": false,
+          "description": "Log pairs with labels.",
+          "title": "Print Responses",
+          "type": "boolean"
+        },
+        "objective": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Direction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "minimize"
+        }
+      },
+      "required": [
+        "prompts"
+      ],
+      "title": "PerplexityConfig",
+      "type": "object"
+    },
+    "PerplexityResponseScorerConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "perplexity",
+          "default": "perplexity",
+          "title": "Kind",
+          "type": "string"
+        },
+        "model": {
+          "default": "HuggingFaceTB/SmolLM2-135M",
+          "description": "Causal language model ID or path.",
+          "title": "Model",
+          "type": "string"
+        },
+        "model_commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Hub commit. Unset is latest.",
+          "title": "Model Commit"
+        },
+        "device_map": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "type": "object"
+            }
+          ],
+          "default": "auto",
+          "title": "Device Map"
+        },
+        "batch_size": {
+          "default": 16,
+          "description": "Responses per batch.",
+          "exclusiveMinimum": 0,
+          "title": "Batch Size",
+          "type": "integer"
+        },
+        "max_length": {
+          "default": 1024,
+          "description": "Max tokens per response.",
+          "exclusiveMinimum": 0,
+          "title": "Max Length",
+          "type": "integer"
+        },
+        "label": {
+          "default": "incoherent",
+          "description": "Label for responses above the threshold.",
+          "title": "Label",
+          "type": "string"
+        },
+        "threshold": {
+          "default": {
+            "kind": "baseline",
+            "percentile": 99.0
+          },
+          "discriminator": {
+            "mapping": {
+              "baseline": "#/$defs/BaselineThreshold",
+              "fixed": "#/$defs/FixedThreshold"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FixedThreshold"
+            },
+            {
+              "$ref": "#/$defs/BaselineThreshold"
+            }
+          ],
+          "title": "Threshold"
+        }
+      },
+      "title": "PerplexityResponseScorerConfig",
       "type": "object"
     },
     "ProbeConfig": {
@@ -984,6 +1434,8 @@
           "bert_classifier": "#/$defs/BertClassifierConfig",
           "keyword_rate": "#/$defs/KeywordRateConfig",
           "kl_divergence": "#/$defs/KLDivergenceConfig",
+          "label_pipeline": "#/$defs/LabelPipelineConfig",
+          "perplexity": "#/$defs/PerplexityConfig",
           "response_length": "#/$defs/ResponseLengthConfig"
         },
         "propertyName": "kind"
@@ -999,10 +1451,33 @@
           "$ref": "#/$defs/BertClassifierConfig"
         },
         {
+          "$ref": "#/$defs/PerplexityConfig"
+        },
+        {
+          "$ref": "#/$defs/LabelPipelineConfig"
+        },
+        {
           "$ref": "#/$defs/ResponseLengthConfig"
         },
         {
           "$ref": "#/$defs/BenchmarkScoreConfig"
+        }
+      ]
+    },
+    "StepConfig": {
+      "discriminator": {
+        "mapping": {
+          "bert_classifier": "#/$defs/BertResponseScorerConfig",
+          "perplexity": "#/$defs/PerplexityResponseScorerConfig"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/PerplexityResponseScorerConfig"
+        },
+        {
+          "$ref": "#/$defs/BertResponseScorerConfig"
         }
       ]
     },

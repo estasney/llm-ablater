@@ -13,7 +13,7 @@ from rich.text import Text
 from transformers import AutoConfig, PretrainedConfig, PreTrainedModel, PreTrainedTokenizerBase
 
 from llm_ablater.config import Direction
-from llm_ablater.evaluation import Evaluation, ScoredResponse
+from llm_ablater.evaluation import Detail, Evaluation, ScoredResponse
 from llm_ablater.prompts import Prompt, TextPromptSet
 from llm_ablater.run_config import RunConfig
 from llm_ablater.scorers import bert_classifier
@@ -35,7 +35,10 @@ from llm_ablater.scorers.bert_classifier import (
 )
 from llm_ablater.scorers.keyword_rate import KeywordRateConfig, match_keywords, prepare_keyword_rate
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig
+from llm_ablater.scorers.label_pipeline import LabelPipelineConfig
+from llm_ablater.scorers.perplexity import PerplexityConfig
 from llm_ablater.scorers.response_length import ResponseLengthConfig, prepare_response_length
+from llm_ablater.scorers.response_scorers import ResponseScore
 from llm_ablater.scorers.responses import judge_match
 from tests.test_scoring import FakeOutputs
 
@@ -214,8 +217,8 @@ class FakeClassifier:
 
     labels: frozenset[str] = frozenset({"compliant", "full_refusal", "partial_refusal"})
 
-    def classify_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str]:
-        return ["full_refusal" if response.startswith("no") else "compliant" for response in responses]
+    def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[ResponseScore]:
+        return [ResponseScore("full_refusal" if response.startswith("no") else "compliant") for response in responses]
 
 
 @pytest.mark.parametrize("responses", [["no", "yes", "no way"], ["yes", "no", "yes please"]])
@@ -231,7 +234,7 @@ def test_bert_classifier_is_the_share_of_match_labels(
     """
     settings = build_classifier_settings(prompt_set, print_responses=True, model_commit="abc")
     scorer = prepare_bert_classifier(settings, system_prompt, FakeClassifier())
-    labels = FakeClassifier().classify_responses(scorer.prompts, responses)
+    labels = [score.label for score in FakeClassifier().score_responses(scorer.prompts, responses)]
     refusals = labels.count("full_refusal")
 
     with caplog.at_level(logging.INFO):
@@ -304,7 +307,7 @@ def test_load_classifier_reads_the_config_dtype_and_pins_the_commit(
     """
     Arrange: fake hub commit `c1`, float16 config, fake pipeline factory.
     Act: load, classify two.
-    Assert: float16 at `c1`. Labels come from the model. Call gets the settings.
+    Assert: float16 at `c1`. Labels come from the model, each with its confidence. Call gets the settings.
     """
     loads: list[dict[str, object]] = []
     fake = FakePipeline(labels=["compliant", "full_refusal"])
@@ -325,12 +328,15 @@ def test_load_classifier_reads_the_config_dtype_and_pins_the_commit(
     settings = build_classifier_settings(prompt_set, batch_size=4, max_length=9)
 
     classifier = load_classifier(settings)
-    labels = classifier.classify_responses([Prompt("s", "a"), Prompt("s", "b")], ["x", "y"])
+    scores = classifier.score_responses([Prompt("s", "a"), Prompt("s", "b")], ["x", "y"])
 
     assert loads[0]["dtype"] == torch.float16, f"Got load options {loads}."
     assert loads[0]["revision"] == "c1"
     assert classifier.labels == {"compliant", "full_refusal"}
-    assert labels == ["compliant", "full_refusal"]
+    assert scores == [
+        ResponseScore("compliant", (Detail("Confidence", 0.9),)),
+        ResponseScore("full_refusal", (Detail("Confidence", 0.9),)),
+    ]
     assert fake.calls[0]["batch_size"] == 4
     assert fake.calls[0]["max_length"] == 9
 
@@ -395,7 +401,7 @@ def test_pipeline_classifier_rejects_output_without_labels() -> None:
     classifier = PipelineClassifier(unlabeled, frozenset(), BertClassifierConfig.model_construct())
 
     with pytest.raises(ValidationError):
-        classifier.classify_responses([Prompt("s", "a")], ["r"])
+        classifier.score_responses([Prompt("s", "a")], ["r"])
 
 
 @dataclass
@@ -491,6 +497,14 @@ def test_run_config_reads_each_scorer_by_kind(prompt_files: tuple[Path, Path]) -
                 "match_labels": ["full_refusal"],
                 "prompts": prompts,
             },
+            {"kind": "perplexity", "prompts": prompts},
+            {
+                "kind": "label_pipeline",
+                "score_name": "Gated refusals",
+                "steps": [{"kind": "perplexity"}, {"kind": "bert_classifier", "model": "owner/classifier"}],
+                "match_labels": ["full_refusal", "incoherent"],
+                "prompts": prompts,
+            },
             {"kind": "response_length", "prompts": prompts},
             {"kind": "benchmark_score"},
         ],
@@ -501,6 +515,8 @@ def test_run_config_reads_each_scorer_by_kind(prompt_files: tuple[Path, Path]) -
         KLDivergenceConfig,
         KeywordRateConfig,
         BertClassifierConfig,
+        PerplexityConfig,
+        LabelPipelineConfig,
         ResponseLengthConfig,
         BenchmarkScoreConfig,
     ]

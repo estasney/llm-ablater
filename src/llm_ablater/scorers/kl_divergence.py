@@ -9,12 +9,13 @@ from torch.nn import functional
 from llm_ablater.config import Direction, InstanceName, name_instance
 from llm_ablater.evaluation import Evaluation, OutputSource, ScorerResult
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
+from llm_ablater.scorers.kinds import ScorerKind
 
 
 class KLDivergenceConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    kind: Literal["kl_divergence"] = "kl_divergence"
+    kind: Literal[ScorerKind.kl_divergence] = ScorerKind.kl_divergence
     instance_name: InstanceName | None = None
     prompts: PromptSet = Field(description="Prompts to compare.")
     objective: Direction | None = Direction.minimize

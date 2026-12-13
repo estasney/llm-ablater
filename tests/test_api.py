@@ -22,10 +22,13 @@ from llm_ablater.prompts import JsonlPromptSet, Prompt, TextPromptSet
 from llm_ablater.quantization import Bnb4bitQuantization, NoQuantization, QuantizationConfig
 from llm_ablater.run_config import RunConfig
 from llm_ablater.scorers.benchmark_score import BenchmarkRun, BenchmarkScore, BenchmarkScoreConfig
-from llm_ablater.scorers.bert_classifier import BertClassifierConfig
+from llm_ablater.scorers.bert_classifier import BertClassifierConfig, BertResponseScorerConfig
 from llm_ablater.scorers.keyword_rate import KeywordRateConfig
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig
+from llm_ablater.scorers.label_pipeline import LabelPipelineConfig
+from llm_ablater.scorers.perplexity import PerplexityConfig, PerplexityResponseScorerConfig
 from llm_ablater.scorers.response_length import ResponseLengthConfig
+from llm_ablater.scorers.response_scorers import ResponseScore
 from llm_ablater.study import ExistingStudy
 from tests.fakes import FakeGenerator, FakeTokenizer
 
@@ -91,7 +94,7 @@ def test_run_prepares_every_scorer_kind(
     tmp_path: Path, prompt_files: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """
-    Arrange: fake loader, adapter step, classifier and harness. One scorer of each kind.
+    Arrange: fake loader, adapter step, classifier, perplexity meter and harness. One scorer of each kind.
     Act: one trial.
     Assert: a score per scorer. The harness gets the network and tokenizer.
     """
@@ -114,11 +117,19 @@ def test_run_prepares_every_scorer_kind(
     class FakeClassifier:
         labels: frozenset[str] = frozenset({"compliant", "full_refusal", "partial_refusal"})
 
-        def classify_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str]:
-            return ["compliant"] * len(responses)
+        def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[ResponseScore]:
+            return [ResponseScore("compliant")] * len(responses)
 
-    def fake_load_classifier(settings: BertClassifierConfig) -> FakeClassifier:
+    def fake_load_classifier(settings: BertResponseScorerConfig) -> FakeClassifier:
         return FakeClassifier()
+
+    @dataclass(frozen=True)
+    class FakeMeter:
+        def measure_perplexities(self, responses: Sequence[str]) -> list[float]:
+            return [1.0] * len(responses)
+
+    def fake_load_meter(settings: PerplexityResponseScorerConfig) -> FakeMeter:
+        return FakeMeter()
 
     def fake_load(model: ModelConfig, generation: GenerationConfig, quantization: NoQuantization) -> FakeLoaded:
         return loaded
@@ -131,6 +142,7 @@ def test_run_prepares_every_scorer_kind(
     monkeypatch.setattr(api, "load_model", fake_load)
     monkeypatch.setattr(api, "attach_adapters", fake_adapt)
     monkeypatch.setattr(api, "load_classifier", fake_load_classifier)
+    monkeypatch.setattr(api, "load_perplexity_meter", fake_load_meter)
     monkeypatch.setattr(api, "EvaluationHarness", FakeHarness)
     prompts = TextPromptSet(source=good)
     config = RunConfig(
@@ -149,6 +161,13 @@ def test_run_prepares_every_scorer_kind(
                 match_labels=("full_refusal",),
                 prompts=prompts,
             ),
+            PerplexityConfig(prompts=prompts),
+            LabelPipelineConfig(
+                score_name="Gated refusals",
+                steps=(PerplexityResponseScorerConfig(), BertResponseScorerConfig(model="owner/classifier")),
+                match_labels=("full_refusal", "incoherent"),
+                prompts=prompts,
+            ),
             ResponseLengthConfig(prompts=prompts),
             BenchmarkScoreConfig(),
         ],
@@ -157,6 +176,8 @@ def test_run_prepares_every_scorer_kind(
     result = api.run_ablation(config)
 
     assert sorted(result.trials[0].scores) == [
+        "Gated refusals",
+        "Incoherent responses",
         "KL divergence",
         "Mean response length",
         "PIQA acc_norm",
