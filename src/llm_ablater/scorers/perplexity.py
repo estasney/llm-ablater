@@ -14,9 +14,9 @@ from torch.nn import functional
 from transformers import AutoModelForCausalLM, AutoTokenizer, PreTrainedModel, PreTrainedTokenizerBase
 
 from llm_ablater.config import Adjustable, Direction, InstanceName, name_instance
-from llm_ablater.evaluation import Evaluation, OutputSource, ScorerResult
+from llm_ablater.evaluation import Detail, Evaluation, OutputSource, ScorerResult
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
-from llm_ablater.scorers.response_scorers import score_labels
+from llm_ablater.scorers.response_scorers import ResponseScore, score_labels
 
 
 class PerplexityResponseScorerConfig(BaseModel):
@@ -168,9 +168,12 @@ class PerplexityResponseScorer:
     def labels(self) -> frozenset[str]:
         return frozenset({self.settings.label})
 
-    def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str | None]:
+    def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[ResponseScore]:
         return [
-            self.settings.label if perplexity > self.threshold else None
+            ResponseScore(
+                self.settings.label if perplexity > self.threshold else None,
+                (Detail("Perplexity", perplexity), Detail("Perplexity threshold", self.threshold)),
+            )
             for perplexity in self.meter.measure_perplexities(responses)
         ]
 

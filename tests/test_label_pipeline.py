@@ -7,11 +7,12 @@ import pytest
 from rich.text import Text
 
 from llm_ablater.config import Direction
-from llm_ablater.evaluation import Evaluation, ScoredResponse
+from llm_ablater.evaluation import Detail, Evaluation, ScoredResponse
 from llm_ablater.prompts import Prompt, TextPromptSet
 from llm_ablater.scorers.bert_classifier import BertResponseScorerConfig
 from llm_ablater.scorers.label_pipeline import LabelPipelineConfig, prepare_label_pipeline
 from llm_ablater.scorers.perplexity import PerplexityResponseScorerConfig
+from llm_ablater.scorers.response_scorers import ResponseScore
 from tests.test_perplexity import LengthMeter
 from tests.test_scorers import FixedResponses
 
@@ -39,14 +40,17 @@ def build_pipeline_settings(prompt_set: TextPromptSet, **options: object) -> Lab
 
 @dataclass
 class RecordingClassifier:
-    """Labels `full_refusal` if the response starts with `no`, else `compliant`. Records the responses."""
+    """Labels `full_refusal` if the response starts with `no`, else `compliant`, with a confidence. Records the responses."""
 
     labels: frozenset[str] = frozenset({"compliant", "full_refusal"})
     seen: list[str] = field(default_factory=list)
 
-    def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str]:
+    def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[ResponseScore]:
         self.seen.extend(responses)
-        return ["full_refusal" if response.startswith("no") else "compliant" for response in responses]
+        return [
+            ResponseScore("full_refusal" if response.startswith("no") else "compliant", (Detail("Confidence", "high"),))
+            for response in responses
+        ]
 
 
 def load_fresh_classifier(settings: BertResponseScorerConfig) -> RecordingClassifier:
@@ -77,7 +81,7 @@ def test_pipeline_is_the_share_of_match_labels_and_each_step_sees_only_unlabeled
     response. `incoherent` is a match label.
     Act: score under each objective.
     Assert: the long response is incoherent and never reaches the classifier. Two of three match. Each is judged by
-    the objective and logged with its label.
+    the objective and logged with its label. Details of every step a response went through are returned and logged.
     """
     classifier = RecordingClassifier()
 
@@ -94,9 +98,14 @@ def test_pipeline_is_the_share_of_match_labels_and_each_step_sees_only_unlabeled
     log = Text("").join(Text.from_markup(record.getMessage()) for record in caplog.records)
 
     assert classifier.seen == ["no", "yes"], f"Got {classifier.seen}."
+    gate = [(Detail("Perplexity", float(len(response))), Detail("Perplexity threshold", 6.0)) for response in responses]
+    confidence = (Detail("Confidence", "high"),)
+    details = [gate[0] + confidence, gate[1] + confidence, gate[2]]
     assert result.responses == tuple(
-        ScoredResponse(prompt, response, label, judged)
-        for prompt, response, label, judged in zip(scorer.prompts, responses, labels, passed, strict=True)
+        ScoredResponse(prompt, response, label, judged, shown)
+        for prompt, response, label, judged, shown in zip(
+            scorer.prompts, responses, labels, passed, details, strict=True
+        )
     ), f"Got {result.responses}."
     assert result.value == pytest.approx(2 / 3)
     assert result.text == "2/3"
@@ -104,7 +113,9 @@ def test_pipeline_is_the_share_of_match_labels_and_each_step_sees_only_unlabeled
     assert scorer.objective is objective
     assert log.plain == "".join(
         f"System prompt: s\nPrompt: {prompt.user}\nResponse: {response}\nPredicted label: {label}\n"
-        for prompt, response, label in zip(scorer.prompts, responses, labels, strict=True)
+        + "".join(f"{detail.name}: {detail.value:.4g}\n" for detail in shown if isinstance(detail.value, float))
+        + "".join(f"{detail.name}: {detail.value}\n" for detail in shown if isinstance(detail.value, str))
+        for prompt, response, label, shown in zip(scorer.prompts, responses, labels, details, strict=True)
     ), f"Got log {log.plain!r}."
 
 

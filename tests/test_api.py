@@ -28,6 +28,7 @@ from llm_ablater.scorers.kl_divergence import KLDivergenceConfig
 from llm_ablater.scorers.label_pipeline import LabelPipelineConfig
 from llm_ablater.scorers.perplexity import PerplexityConfig, PerplexityResponseScorerConfig
 from llm_ablater.scorers.response_length import ResponseLengthConfig
+from llm_ablater.scorers.response_scorers import ResponseScore
 from llm_ablater.study import ExistingStudy
 from tests.fakes import FakeGenerator, FakeTokenizer
 
@@ -116,8 +117,8 @@ def test_run_prepares_every_scorer_kind(
     class FakeClassifier:
         labels: frozenset[str] = frozenset({"compliant", "full_refusal", "partial_refusal"})
 
-        def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str]:
-            return ["compliant"] * len(responses)
+        def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[ResponseScore]:
+            return [ResponseScore("compliant")] * len(responses)
 
     def fake_load_classifier(settings: BertResponseScorerConfig) -> FakeClassifier:
         return FakeClassifier()

@@ -12,9 +12,14 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveInt, TypeAdapter
 from transformers import AutoConfig, PretrainedConfig, pipeline
 
 from llm_ablater.config import Adjustable, Direction, InstanceName, name_instance
-from llm_ablater.evaluation import Evaluation, ScorerResult
+from llm_ablater.evaluation import Detail, Evaluation, ScorerResult
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
-from llm_ablater.scorers.response_scorers import ResponseScorer, reject_unknown_match_labels, score_labels
+from llm_ablater.scorers.response_scorers import (
+    ResponseScore,
+    ResponseScorer,
+    reject_unknown_match_labels,
+    score_labels,
+)
 
 
 class BertResponseScorerConfig(BaseModel):
@@ -89,7 +94,7 @@ class PipelineClassifier:
     def labels(self) -> frozenset[str]:
         return self.known_labels
 
-    def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str]:
+    def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[ResponseScore]:
         results = self.classifier(
             build_classifier_inputs(prompts, responses, use_text_pairs=self.settings.use_text_pairs),
             batch_size=self.settings.batch_size,
@@ -98,7 +103,7 @@ class PipelineClassifier:
         )
         # Pipeline output is untyped. Expect one label per input.
         parsed = TypeAdapter(list[ClassifierResult]).validate_python(results)
-        return [result.label for result in parsed]
+        return [ResponseScore(result.label, (Detail("Confidence", result.score),)) for result in parsed]
 
 
 class BertClassifier:

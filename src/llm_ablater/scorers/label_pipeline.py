@@ -14,7 +14,12 @@ from llm_ablater.scorers.perplexity import (
     PerplexityResponseScorerConfig,
     prepare_perplexity_response_scorer,
 )
-from llm_ablater.scorers.response_scorers import ResponseScorer, reject_unknown_match_labels, score_labels
+from llm_ablater.scorers.response_scorers import (
+    ResponseScore,
+    ResponseScorer,
+    reject_unknown_match_labels,
+    score_labels,
+)
 
 type StepConfig = Annotated[PerplexityResponseScorerConfig | BertResponseScorerConfig, Field(discriminator="kind")]
 
@@ -59,19 +64,19 @@ class LabelPipeline:
     def labels(self) -> frozenset[str]:
         return frozenset[str]().union(*(step.labels for step in self.steps))
 
-    def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str | None]:
-        """The first label a response gets stays."""
-        labels: list[str | None] = [None] * len(responses)
+    def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[ResponseScore]:
+        """The first label a response gets stays. Details of every step it went through are kept."""
+        scores = [ResponseScore(None)] * len(responses)
         for step in self.steps:
-            unlabeled = [index for index, label in enumerate(labels) if label is None]
+            unlabeled = [index for index, score in enumerate(scores) if score.label is None]
             if not unlabeled:
                 break
             given = step.score_responses(
                 [prompts[index] for index in unlabeled], [responses[index] for index in unlabeled]
             )
-            for index, label in zip(unlabeled, given, strict=True):
-                labels[index] = label
-        return labels
+            for index, score in zip(unlabeled, given, strict=True):
+                scores[index] = ResponseScore(score.label, scores[index].details + score.details)
+        return scores
 
     def compute_score(self, evaluation: Evaluation) -> ScorerResult:
         responses = evaluation.generate_responses(self.prompts)

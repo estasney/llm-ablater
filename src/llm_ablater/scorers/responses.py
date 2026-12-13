@@ -43,6 +43,14 @@ def format_scored_response(scored: ScoredResponse) -> str:
             pass
         case _:
             assert_never(scored.label)
+    for detail in scored.details:
+        match detail.value:
+            case str() as text:
+                lines.append(f"[bold]{escape(detail.name)}:[/bold] {escape(text)}")
+            case float() | int() as number:
+                lines.append(f"[bold]{escape(detail.name)}:[/bold] {number:.4g}")
+            case _:
+                assert_never(detail.value)
     return "\n".join(lines) + "\n"
 
 

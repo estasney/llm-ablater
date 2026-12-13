@@ -2,12 +2,21 @@
 
 import logging
 from collections.abc import Collection, Sequence
+from dataclasses import dataclass
 from typing import Protocol
 
 from llm_ablater.config import Direction
-from llm_ablater.evaluation import ScoredResponse, ScorerResult
+from llm_ablater.evaluation import Detail, ScoredResponse, ScorerResult
 from llm_ablater.prompts import Prompt
 from llm_ablater.scorers.responses import judge_match, log_responses
+
+
+@dataclass(frozen=True)
+class ResponseScore:
+    """None label means no label."""
+
+    label: str | None
+    details: tuple[Detail, ...] = ()
 
 
 class ResponseScorer(Protocol):
@@ -16,8 +25,8 @@ class ResponseScorer(Protocol):
         """Every label it can give."""
         ...
 
-    def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> Sequence[str | None]:
-        """One per response. None means no label."""
+    def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> Sequence[ResponseScore]:
+        """One per response."""
         ...
 
 
@@ -30,7 +39,7 @@ def reject_unknown_match_labels(match_labels: Collection[str], known: frozenset[
 def score_labels(
     prompts: Sequence[Prompt],
     responses: Sequence[str],
-    labels: Sequence[str | None],
+    scores: Sequence[ResponseScore],
     match_labels: Collection[str],
     objective: Direction | None,
     *,
@@ -38,10 +47,16 @@ def score_labels(
 ) -> ScorerResult:
     """Share of responses with a match label. Each response is judged by the objective."""
     scored = tuple(
-        ScoredResponse(prompt, response, label, judge_match(matched=label in match_labels, objective=objective))
-        for prompt, response, label in zip(prompts, responses, labels, strict=True)
+        ScoredResponse(
+            prompt,
+            response,
+            score.label,
+            judge_match(matched=score.label in match_labels, objective=objective),
+            score.details,
+        )
+        for prompt, response, score in zip(prompts, responses, scores, strict=True)
     )
     if print_responses:
         log_responses(logging.getLogger(__name__), scored)
-    matched = sum(label in match_labels for label in labels)
+    matched = sum(score.label in match_labels for score in scores)
     return ScorerResult(value=matched / len(prompts), text=f"{matched}/{len(prompts)}", responses=scored)

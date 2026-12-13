@@ -12,7 +12,7 @@ from tokenizers.pre_tokenizers import Whitespace
 from transformers import GPT2Config, GPT2LMHeadModel, PreTrainedTokenizerFast
 
 from llm_ablater.config import Direction
-from llm_ablater.evaluation import Evaluation, ScoredResponse
+from llm_ablater.evaluation import Detail, Evaluation, ScoredResponse
 from llm_ablater.prompts import Prompt, TextPromptSet
 from llm_ablater.scorers.perplexity import (
     BaselineFit,
@@ -25,6 +25,7 @@ from llm_ablater.scorers.perplexity import (
     prepare_perplexity,
     prepare_perplexity_response_scorer,
 )
+from llm_ablater.scorers.response_scorers import ResponseScore
 from tests.test_scorers import FixedResponses
 
 
@@ -90,7 +91,8 @@ def test_unset_threshold_is_the_percentile_of_base_model_perplexities(caplog: py
     """
     Arrange: no threshold, percentile 50. Base model responses of length 1, 3 and 5.
     Act: prepare, then label responses of length 3 and 4.
-    Assert: threshold 3. The log line gives threshold, percentile, count, median and highest. Length 3 passes, length 4 gets the label.
+    Assert: threshold 3. The log line gives threshold, percentile, count, median and highest. Length 3 passes, length 4
+    gets the label. Each score carries perplexity and threshold.
     """
     prompts = [Prompt("s", "a"), Prompt("s", "b"), Prompt("s", "c")]
     base = FixedResponses(responses=["a", "aaa", "aaaaa"])
@@ -105,7 +107,10 @@ def test_unset_threshold_is_the_percentile_of_base_model_perplexities(caplog: py
         "Perplexity threshold 3.0 from the base model: percentile 50 of 3 responses, median 3.0, highest 5.0"
         in caplog.text
     )
-    assert response_scorer.score_responses(prompts[:2], ["yes", "yess"]) == [None, "incoherent"]
+    assert response_scorer.score_responses(prompts[:2], ["yes", "yess"]) == [
+        ResponseScore(None, (Detail("Perplexity", 3.0), Detail("Perplexity threshold", 3.0))),
+        ResponseScore("incoherent", (Detail("Perplexity", 4.0), Detail("Perplexity threshold", 3.0))),
+    ]
 
 
 def test_set_threshold_needs_no_base_model_responses() -> None:
@@ -160,7 +165,13 @@ def test_perplexity_scorer_is_the_share_of_labeled_responses(
 
     result = scorer.compute_score(Evaluation(FixedResponses(responses=responses)))
 
-    assert result.responses[1] == ScoredResponse(scorer.prompts[1], "too long", "broken", passed)
+    assert result.responses[1] == ScoredResponse(
+        scorer.prompts[1],
+        "too long",
+        "broken",
+        passed,
+        (Detail("Perplexity", 8.0), Detail("Perplexity threshold", 3.0)),
+    )
     assert [scored.label for scored in result.responses] == [None, "broken", None]
     assert result.value == pytest.approx(1 / 3)
     assert result.text == "1/3"

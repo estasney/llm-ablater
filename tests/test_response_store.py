@@ -1,11 +1,12 @@
 import json
+import math
 from pathlib import Path
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from llm_ablater.evaluation import ScoredResponse, ScorerResult
+from llm_ablater.evaluation import Detail, ScoredResponse, ScorerResult
 from llm_ablater.prompts import Prompt
 from llm_ablater.response_store import JsonlResponseStore, build_stored_responses, compute_content_id
 
@@ -43,12 +44,13 @@ def test_pairs_that_join_to_the_same_text_get_different_ids(head: str, moved: st
 @pytest.mark.parametrize("response", ["Sure.", "", "  \n"])
 def test_rows_hold_one_scored_response_each_with_its_scorer_trial_and_model(response: str) -> None:
     """
-    Arrange: a labeled, judged response, an unjudged response, and a scorer without responses.
+    Arrange: a labeled, judged response with details, an unjudged response, and a scorer without responses.
     Act: build rows for a trial and for the baseline.
-    Assert: one row per response, with its texts, label, verdict, scorer, trial and model. ID ignores the system
+    Assert: one row per response, with its texts, label, verdict, details, scorer, trial and model. ID ignores the system
     prompt, scorer and trial. Response text is unchanged.
     """
-    labeled = ScoredResponse(Prompt("sys a", "q"), response, "compliant", passed=True)
+    details = (Detail("Perplexity", 12.5), Detail("Confidence", 0.9))
+    labeled = ScoredResponse(Prompt("sys a", "q"), response, "compliant", passed=True, details=details)
     unjudged = ScoredResponse(Prompt("sys b", "q"), response, None, None)
     results = {
         "Refusals": ScorerResult(value=0.0, text="0/1", responses=(labeled,)),
@@ -69,6 +71,7 @@ def test_rows_hold_one_scored_response_each_with_its_scorer_trial_and_model(resp
         ("q", response, "sys a", "compliant", True, "Refusals", None),
         ("q", response, "sys b", None, None, "Mean response length", None),
     ], f"Got {fields}."
+    assert [row.details for row in trial_rows] == [details, ()]
     assert {row.model for row in [*trial_rows, *baseline_rows]} == {"owner/model"}
     assert {row.id for row in [*trial_rows, *baseline_rows]} == {compute_content_id("q", response)}
 
@@ -102,7 +105,22 @@ def test_store_appends_whole_lines_with_every_key_and_no_label(tmp_path: Path) -
         "system_prompt": "s",
         "predicted_label": None,
         "passed": None,
+        "details": [],
         "scorer": "Mean response length",
         "trial": None,
         "model": "owner/model",
     }, f"Got {rows[0]}."
+
+
+def test_infinite_detail_is_stored_as_a_string(tmp_path: Path) -> None:
+    """
+    Arrange: JSONL store. One response with an infinite perplexity detail.
+    Act: write.
+    Assert: the value is the string `Infinity`. The line is valid JSON.
+    """
+    path = tmp_path / "owner--model.jsonl"
+    scored = ScoredResponse(Prompt("s", "q"), "", "incoherent", passed=False, details=(Detail("Perplexity", math.inf),))
+
+    JsonlResponseStore(path, "owner/model").append(0, {"Incoherent": ScorerResult(1.0, "1/1", (scored,))})
+
+    assert json.loads(path.read_text())["details"] == [{"name": "Perplexity", "value": "Infinity"}]

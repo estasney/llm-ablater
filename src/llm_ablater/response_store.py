@@ -5,7 +5,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 from pydantic import BaseModel, ConfigDict
 
-from llm_ablater.evaluation import ScorerResult
+from llm_ablater.evaluation import Detail, ScorerResult
 from llm_ablater.run_config import RunConfig
 
 CONTENT_ID_NAMESPACE = uuid5(NAMESPACE_URL, "https://github.com/estasney/llm-ablater")
@@ -16,7 +16,8 @@ def compute_content_id(prompt: str, response: str) -> UUID:
 
 
 class StoredResponse(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    # Infinite perplexity is stored as a string, since JSON has no infinity.
+    model_config = ConfigDict(frozen=True, extra="forbid", ser_json_inf_nan="strings")
 
     id: UUID
     prompt: str
@@ -24,6 +25,7 @@ class StoredResponse(BaseModel):
     system_prompt: str
     predicted_label: str | None
     passed: bool | None
+    details: tuple[Detail, ...] = ()
     scorer: str
     trial: int | None
     model: str
@@ -38,6 +40,7 @@ def build_stored_responses(results: Mapping[str, ScorerResult], trial: int | Non
             system_prompt=scored.prompt.system,
             predicted_label=scored.label,
             passed=scored.passed,
+            details=scored.details,
             scorer=scorer,
             trial=trial,
             model=model,
