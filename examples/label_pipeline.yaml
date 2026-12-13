@@ -23,7 +23,9 @@ scorers:
       # Labels high perplexity responses `incoherent`. The rest go to the next step.
       - kind: perplexity
         model: HuggingFaceTB/SmolLM2-135M
-        baseline_percentile: 99
+        threshold:
+          kind: baseline
+          percentile: 99
       - kind: bert_classifier
         model: VINAY-UMRETHE/Refusal-Classifier-V2
   - kind: kl_divergence

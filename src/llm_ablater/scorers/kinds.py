@@ -9,3 +9,8 @@ class ScorerKind(StrEnum):
     label_pipeline = "label_pipeline"
     response_length = "response_length"
     benchmark_score = "benchmark_score"
+
+
+class ThresholdKind(StrEnum):
+    fixed = "fixed"
+    baseline = "baseline"

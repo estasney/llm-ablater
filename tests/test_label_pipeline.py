@@ -28,7 +28,7 @@ def build_pipeline_settings(prompt_set: TextPromptSet, **options: object) -> Lab
         {
             "score_name": "Refusals (Classifier)",
             "steps": [
-                {"kind": "perplexity", "threshold": 6},
+                {"kind": "perplexity", "threshold": {"kind": "fixed", "value": 6}},
                 {"kind": "bert_classifier", "model": "owner/classifier"},
             ],
             "match_labels": ["full_refusal", "incoherent"],
@@ -132,7 +132,10 @@ def test_later_steps_are_skipped_when_every_response_has_a_label(prompt_set: Tex
 
     settings = build_pipeline_settings(
         prompt_set,
-        steps=[{"kind": "perplexity", "threshold": 1}, {"kind": "bert_classifier", "model": "owner/classifier"}],
+        steps=[
+            {"kind": "perplexity", "threshold": {"kind": "fixed", "value": 1}},
+            {"kind": "bert_classifier", "model": "owner/classifier"},
+        ],
     )
     scorer = prepare_label_pipeline(settings, FixedResponses(), "s", load_classifier, load_length_meter)
 
@@ -150,7 +153,7 @@ def test_one_step_alone_leaves_passed_responses_unlabeled(prompt_set: TextPrompt
     """
     settings = build_pipeline_settings(
         prompt_set,
-        steps=[{"kind": "perplexity", "threshold": 3, "label": "broken"}],
+        steps=[{"kind": "perplexity", "threshold": {"kind": "fixed", "value": 3}, "label": "broken"}],
         match_labels=["broken"],
     )
     scorer = prepare_label_pipeline(settings, FixedResponses(), "s", load_fresh_classifier, load_length_meter)

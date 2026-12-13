@@ -123,6 +123,27 @@
       "title": "AraConfig",
       "type": "object"
     },
+    "BaselineThreshold": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "baseline",
+          "default": "baseline",
+          "title": "Kind",
+          "type": "string"
+        },
+        "percentile": {
+          "default": 99,
+          "description": "Percentile of base model perplexities, read before any edit, used as the threshold.",
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Percentile",
+          "type": "number"
+        }
+      },
+      "title": "BaselineThreshold",
+      "type": "object"
+    },
     "BenchmarkScoreConfig": {
       "additionalProperties": false,
       "properties": {
@@ -457,6 +478,28 @@
       ],
       "title": "Direction",
       "type": "string"
+    },
+    "FixedThreshold": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "fixed",
+          "default": "fixed",
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "description": "Perplexity above this gets the label.",
+          "exclusiveMinimum": 0,
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "FixedThreshold",
+      "type": "object"
     },
     "GenerationConfig": {
       "additionalProperties": false,
@@ -1044,26 +1087,26 @@
           "type": "string"
         },
         "threshold": {
-          "anyOf": [
+          "default": {
+            "kind": "baseline",
+            "percentile": 99.0
+          },
+          "discriminator": {
+            "mapping": {
+              "baseline": "#/$defs/BaselineThreshold",
+              "fixed": "#/$defs/FixedThreshold"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
             {
-              "exclusiveMinimum": 0,
-              "type": "number"
+              "$ref": "#/$defs/FixedThreshold"
             },
             {
-              "type": "null"
+              "$ref": "#/$defs/BaselineThreshold"
             }
           ],
-          "default": null,
-          "description": "Perplexity above this gets the label. Unset reads it from base model responses.",
           "title": "Threshold"
-        },
-        "baseline_percentile": {
-          "default": 99,
-          "description": "Percentile of base model perplexities used as the threshold. Ignored when threshold is set.",
-          "exclusiveMinimum": 0,
-          "maximum": 100,
-          "title": "Baseline Percentile",
-          "type": "number"
         },
         "instance_name": {
           "anyOf": [
@@ -1181,26 +1224,26 @@
           "type": "string"
         },
         "threshold": {
-          "anyOf": [
+          "default": {
+            "kind": "baseline",
+            "percentile": 99.0
+          },
+          "discriminator": {
+            "mapping": {
+              "baseline": "#/$defs/BaselineThreshold",
+              "fixed": "#/$defs/FixedThreshold"
+            },
+            "propertyName": "kind"
+          },
+          "oneOf": [
             {
-              "exclusiveMinimum": 0,
-              "type": "number"
+              "$ref": "#/$defs/FixedThreshold"
             },
             {
-              "type": "null"
+              "$ref": "#/$defs/BaselineThreshold"
             }
           ],
-          "default": null,
-          "description": "Perplexity above this gets the label. Unset reads it from base model responses.",
           "title": "Threshold"
-        },
-        "baseline_percentile": {
-          "default": 99,
-          "description": "Percentile of base model perplexities used as the threshold. Ignored when threshold is set.",
-          "exclusiveMinimum": 0,
-          "maximum": 100,
-          "title": "Baseline Percentile",
-          "type": "number"
         }
       },
       "title": "PerplexityResponseScorerConfig",

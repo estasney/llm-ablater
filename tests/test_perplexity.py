@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 import torch
+from pydantic import ValidationError
 from tokenizers import Tokenizer
 from tokenizers.models import WordLevel
 from tokenizers.pre_tokenizers import Whitespace
@@ -16,6 +17,8 @@ from llm_ablater.evaluation import Detail, Evaluation, ScoredResponse
 from llm_ablater.prompts import Prompt, TextPromptSet
 from llm_ablater.scorers.perplexity import (
     BaselineFit,
+    BaselineThreshold,
+    FixedThreshold,
     PerplexityConfig,
     PerplexityResponseScorer,
     PerplexityResponseScorerConfig,
@@ -87,9 +90,9 @@ def test_loaded_meter_scores_each_response_in_order(tmp_path: Path) -> None:
     assert alone == pytest.approx(perplexities[1:2], rel=1e-4)
 
 
-def test_unset_threshold_is_the_percentile_of_base_model_perplexities(caplog: pytest.LogCaptureFixture) -> None:
+def test_baseline_threshold_is_the_percentile_of_base_model_perplexities(caplog: pytest.LogCaptureFixture) -> None:
     """
-    Arrange: no threshold, percentile 50. Base model responses of length 1, 3 and 5.
+    Arrange: baseline threshold, percentile 50. Base model responses of length 1, 3 and 5.
     Act: prepare, then label responses of length 3 and 4.
     Assert: threshold 3. The log line gives threshold, percentile, count, median and highest. Length 3 passes, length 4
     gets the label. Each score carries perplexity and threshold.
@@ -99,7 +102,7 @@ def test_unset_threshold_is_the_percentile_of_base_model_perplexities(caplog: py
 
     with caplog.at_level(logging.INFO):
         response_scorer = prepare_perplexity_response_scorer(
-            PerplexityResponseScorerConfig(baseline_percentile=50), LengthMeter(), base, prompts
+            PerplexityResponseScorerConfig(threshold=BaselineThreshold(percentile=50)), LengthMeter(), base, prompts
         )
 
     assert response_scorer.threshold == pytest.approx(3.0)
@@ -113,16 +116,16 @@ def test_unset_threshold_is_the_percentile_of_base_model_perplexities(caplog: py
     ]
 
 
-def test_set_threshold_needs_no_base_model_responses() -> None:
+def test_fixed_threshold_needs_no_base_model_responses() -> None:
     """
-    Arrange: set threshold. Base model that records calls.
+    Arrange: fixed threshold. Base model that records calls.
     Act: prepare.
-    Assert: threshold is the set one. No generation.
+    Assert: threshold is the fixed one. No generation.
     """
     base = FixedResponses()
 
     response_scorer = prepare_perplexity_response_scorer(
-        PerplexityResponseScorerConfig(threshold=7), LengthMeter(), base, [Prompt("s", "a")]
+        PerplexityResponseScorerConfig(threshold=FixedThreshold(value=7)), LengthMeter(), base, [Prompt("s", "a")]
     )
 
     assert isinstance(response_scorer, PerplexityResponseScorer)
@@ -140,7 +143,7 @@ def test_baseline_threshold_ignores_infinite_perplexities_and_needs_a_finite_one
 
     assert fit == BaselineFit(threshold=fit.threshold, percentile=99, count=2, median=fit.median, highest=20.0)
     assert (fit.threshold, fit.median) == pytest.approx((19.9, 15.0))
-    with pytest.raises(ValueError, match="Set the perplexity threshold"):
+    with pytest.raises(ValueError, match="Use a fixed threshold"):
         fit_baseline([math.inf], 99)
 
 
@@ -155,7 +158,7 @@ def test_perplexity_scorer_is_the_share_of_labeled_responses(
     """
     settings = PerplexityConfig(
         prompts=TextPromptSet(source=prompt_files[0]),
-        threshold=3,
+        threshold=FixedThreshold(value=3),
         label="broken",
         objective=objective,
         instance_name="small",
@@ -177,3 +180,14 @@ def test_perplexity_scorer_is_the_share_of_labeled_responses(
     assert result.text == "1/3"
     assert scorer.name == "Incoherent responses - small"
     assert scorer.objective is objective
+
+
+def test_threshold_is_fixed_or_baseline_never_both() -> None:
+    """
+    Arrange: threshold config with a fixed value and a percentile at once. Then the default.
+    Act: validate.
+    Assert: both at once fails. Default is the baseline at percentile 99.
+    """
+    with pytest.raises(ValidationError):
+        PerplexityResponseScorerConfig.model_validate({"threshold": {"kind": "fixed", "value": 5, "percentile": 99}})
+    assert PerplexityResponseScorerConfig().threshold == BaselineThreshold(percentile=99)

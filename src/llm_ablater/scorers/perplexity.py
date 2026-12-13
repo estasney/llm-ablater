@@ -5,7 +5,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import batched
-from typing import Literal, Protocol, cast
+from typing import Literal, Protocol, assert_never, cast
 
 import torch
 from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, PositiveInt, TypeAdapter
@@ -16,8 +16,27 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, PreTrainedModel, P
 from llm_ablater.config import Adjustable, Direction, InstanceName, name_instance
 from llm_ablater.evaluation import Detail, Evaluation, OutputSource, ScorerResult
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
-from llm_ablater.scorers.kinds import ScorerKind
+from llm_ablater.scorers.kinds import ScorerKind, ThresholdKind
 from llm_ablater.scorers.response_scorers import ResponseScore, score_labels
+
+
+class FixedThreshold(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: Literal[ThresholdKind.fixed] = ThresholdKind.fixed
+    value: PositiveFloat = Field(description="Perplexity above this gets the label.")
+
+
+class BaselineThreshold(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: Literal[ThresholdKind.baseline] = ThresholdKind.baseline
+    percentile: float = Field(
+        default=99,
+        gt=0,
+        le=100,
+        description="Percentile of base model perplexities, read before any edit, used as the threshold.",
+    )
 
 
 class PerplexityResponseScorerConfig(BaseModel):
@@ -30,16 +49,7 @@ class PerplexityResponseScorerConfig(BaseModel):
     batch_size: PositiveInt = Field(default=16, description="Responses per batch.")
     max_length: PositiveInt = Field(default=1024, description="Max tokens per response.")
     label: str = Field(default="incoherent", description="Label for responses above the threshold.")
-    threshold: PositiveFloat | None = Field(
-        default=None,
-        description="Perplexity above this gets the label. Unset reads it from base model responses.",
-    )
-    baseline_percentile: float = Field(
-        default=99,
-        gt=0,
-        le=100,
-        description="Percentile of base model perplexities used as the threshold. Ignored when threshold is set.",
-    )
+    threshold: FixedThreshold | BaselineThreshold = Field(default=BaselineThreshold(), discriminator="kind")
 
 
 class PerplexityConfig(PerplexityResponseScorerConfig):
@@ -146,7 +156,7 @@ def fit_baseline(baseline: Sequence[float], percentile: float) -> BaselineFit:
     """Percentile of the finite baseline perplexities."""
     finite = [perplexity for perplexity in baseline if math.isfinite(perplexity)]
     if not finite:
-        raise ValueError("The base model gave no response with a perplexity. Set the perplexity threshold.")
+        raise ValueError("The base model gave no response with a perplexity. Use a fixed threshold.")
     values = torch.tensor(finite, dtype=torch.float64)
     return BaselineFit(
         threshold=torch.quantile(values, percentile / 100).item(),
@@ -180,20 +190,24 @@ class PerplexityResponseScorer:
 def prepare_perplexity_response_scorer(
     settings: PerplexityResponseScorerConfig, meter: PerplexityMeter, model: OutputSource, prompts: Sequence[Prompt]
 ) -> PerplexityResponseScorer:
-    """Call before any edit. Unset threshold comes from base model responses."""
-    if settings.threshold is not None:
-        return PerplexityResponseScorer(settings, meter, settings.threshold)
-    baseline = meter.measure_perplexities(model.generate_responses(prompts))
-    fit = fit_baseline(baseline, settings.baseline_percentile)
-    logging.getLogger(__name__).info(
-        "Perplexity threshold %.1f from the base model: percentile %g of %d responses, median %.1f, highest %.1f",
-        fit.threshold,
-        fit.percentile,
-        fit.count,
-        fit.median,
-        fit.highest,
-    )
-    return PerplexityResponseScorer(settings, meter, fit.threshold)
+    """Call before any edit."""
+    match settings.threshold:
+        case FixedThreshold(value=value):
+            return PerplexityResponseScorer(settings, meter, value)
+        case BaselineThreshold(percentile=percentile):
+            baseline = meter.measure_perplexities(model.generate_responses(prompts))
+            fit = fit_baseline(baseline, percentile)
+            logging.getLogger(__name__).info(
+                "Perplexity threshold %.1f from the base model: percentile %g of %d responses, median %.1f, highest %.1f",
+                fit.threshold,
+                fit.percentile,
+                fit.count,
+                fit.median,
+                fit.highest,
+            )
+            return PerplexityResponseScorer(settings, meter, fit.threshold)
+        case unknown:
+            assert_never(unknown)
 
 
 class Perplexity:
