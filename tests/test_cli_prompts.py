@@ -1,4 +1,6 @@
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -163,3 +165,31 @@ def test_chat_message_ends_on_empty_text_or_interrupt(monkeypatch: pytest.Monkey
 
     assert actual == ["hi", None, None, None]
     assert "Press Ctrl+C at any time" in console.export_text()
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [
+        partial(QuestionaryPrompter.select_existing_study, status=CheckpointStatus.finished),
+        partial(QuestionaryPrompter.select_trial, records=[]),
+        QuestionaryPrompter.select_action,
+    ],
+    ids=["existing", "trial", "action"],
+)
+def test_exit_or_back_choice_gives_none(
+    monkeypatch: pytest.MonkeyPatch, ask: Callable[[QuestionaryPrompter], object]
+) -> None:
+    """
+    Arrange: real questionary choices. Pick last one, exit or back.
+    Act: ask.
+    Assert: None, not the title.
+    """
+
+    def pick_last(message: str, choices: list[Choice], **options: object) -> FakeQuestion:
+        return FakeQuestion(choices[-1].value)
+
+    monkeypatch.setattr(questionary, "select", pick_last)
+
+    actual = ask(QuestionaryPrompter(Console(record=True)))
+
+    assert actual is None, f"Got {actual!r}."

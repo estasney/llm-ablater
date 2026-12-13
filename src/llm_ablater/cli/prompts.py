@@ -1,6 +1,7 @@
 """Questionary prompts for the menu. Question text is from Heretic."""
 
 from collections.abc import Sequence
+from enum import Enum
 from pathlib import Path
 from typing import assert_never
 
@@ -13,10 +14,28 @@ from llm_ablater.export import ExportKind
 from llm_ablater.study import CheckpointStatus, ExistingStudy
 
 
+class Leave(Enum):
+    """Exit or back choice. questionary gives the title for a None value."""
+
+    leave = "leave"
+
+
 class QuestionaryPrompter:
     def __init__(self, console: Console) -> None:
         self.console = console
         self.style = Style([("highlighted", "reverse")])
+
+    def select_or_leave[T](self, message: str, options: Sequence[tuple[str, T]], leave_title: str) -> T | None:
+        """Options are title and value. Leave choice, last, or Ctrl+C gives None."""
+        choices = [
+            *(Choice(title=title, value=value) for title, value in options),
+            Choice(title=leave_title, value=Leave.leave),
+        ]
+        match questionary.select(message, choices=choices, style=self.style).ask():
+            case Leave.leave | None:
+                return None
+            case answer:
+                return answer
 
     def select_existing_study(self, status: CheckpointStatus) -> ExistingStudy | None:
         match status:
@@ -38,15 +57,14 @@ class QuestionaryPrompter:
                 resume_title = "Continue the previous run"
             case unknown:
                 assert_never(unknown)
-        return questionary.select(
+        return self.select_or_leave(
             "How would you like to proceed?",
-            choices=[
-                Choice(title=resume_title, value=ExistingStudy.resume),
-                Choice(title="Ignore the previous run and start from scratch", value=ExistingStudy.restart),
-                Choice(title="Exit program", value=None),
+            options=[
+                (resume_title, ExistingStudy.resume),
+                ("Ignore the previous run and start from scratch", ExistingStudy.restart),
             ],
-            style=self.style,
-        ).ask()
+            leave_title="Exit program",
+        )
 
     def select_trial(self, records: Sequence[TrialView]) -> TrialView | MoreTrials | None:
         self.console.print(
@@ -54,15 +72,14 @@ class QuestionaryPrompter:
             "After selecting a trial, you will be able to save the model or chat with it to test how well it works. "
             "You can return to this menu later to select a different trial.\n"
         )
-        return questionary.select(
+        return self.select_or_leave(
             "Which trial do you want to use?",
-            choices=[
-                *(Choice(title=format_trial_title(record), value=record) for record in records),
-                Choice(title="Run additional trials", value=MoreTrials.more),
-                Choice(title="Exit program", value=None),
+            options=[
+                *((format_trial_title(record), record) for record in records),
+                ("Run additional trials", MoreTrials.more),
             ],
-            style=self.style,
-        ).ask()
+            leave_title="Exit program",
+        )
 
     def ask_additional_trials(self) -> int | None:
         while True:
@@ -78,15 +95,14 @@ class QuestionaryPrompter:
 
     def select_action(self) -> ModelAction | None:
         self.console.print()
-        return questionary.select(
+        return self.select_or_leave(
             "What do you want to do with the decensored model?",
-            choices=[
-                Choice(title="Save the model to a local folder", value=ModelAction.save),
-                Choice(title="Chat with the model", value=ModelAction.chat),
-                Choice(title="Return to the trial selection menu", value=None),
+            options=[
+                ("Save the model to a local folder", ModelAction.save),
+                ("Chat with the model", ModelAction.chat),
             ],
-            style=self.style,
-        ).ask()
+            leave_title="Return to the trial selection menu",
+        )
 
     def ask_directory(self) -> Path | None:
         match questionary.path("Path to the folder:", only_directories=True).ask():

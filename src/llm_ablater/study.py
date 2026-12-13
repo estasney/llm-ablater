@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Protocol, assert_never, cast
 
 import optuna
-from optuna import Trial
+from optuna import Trial, TrialPruned
 from optuna.samplers import TPESampler
 from optuna.storages import JournalStorage
 from optuna.storages.journal import JournalFileBackend, JournalFileOpenLock
@@ -236,7 +236,20 @@ def run_study[P: BaseModel](
         store.append(trial.number, results)
         return tuple(scores[scorer.name].value for scorer in objectives)
 
-    study.optimize(score_trial, n_trials=max(config.study.n_trials - completed, 0))
+    def stop_on_interrupt(trial: Trial) -> tuple[float, ...]:
+        """Ctrl+C stops the study. Trial is pruned, as in Heretic. No traceback."""
+        try:
+            return score_trial(trial)
+        except KeyboardInterrupt:
+            logger.info("Study interrupted.")
+            trial.study.stop()
+            raise TrialPruned from None
+
+    try:
+        study.optimize(stop_on_interrupt, n_trials=max(config.study.n_trials - completed, 0))
+    except KeyboardInterrupt:
+        # Ctrl+C between trials.
+        logger.info("Study interrupted.")
     if len(study.get_trials(states=(TrialState.COMPLETE,))) >= config.study.n_trials:
         study.set_user_attr("finished", value=True)
 

@@ -585,3 +585,38 @@ def test_responses_folder_cannot_be_the_checkpoint_folder(responses_dir: str) ->
     """
     with pytest.raises(ValueError, match="responses_dir must differ from checkpoint_dir"):
         StudyConfig(checkpoint_dir=Path("checkpoints"), responses_dir=Path(responses_dir))
+
+
+def test_ctrl_c_during_a_trial_stops_the_study_without_error(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """
+    Arrange: clock raises Ctrl+C in second trial.
+    Act: run three trials.
+    Assert: no error, no traceback log. One trial kept. Checkpoint reads interrupted.
+    """
+    ticks = count()
+
+    def clock() -> float:
+        tick = next(ticks)
+        if tick == 2:
+            raise KeyboardInterrupt
+        return float(tick)
+
+    model = ShiftModel(ShiftedOutputs())
+
+    with caplog.at_level(logging.INFO):
+        result = run_study(
+            config(tmp_path, 3),
+            model,
+            ShiftMethod(model),
+            [DistanceScorer(), ReportedScorer()],
+            RunState(batch_size=4, response_prefix="P"),
+            ExistingStudy.resume,
+            clock,
+            partial(MemoryUsage, resident=0, gpu=None),
+            NoResponseStore(),
+        )
+
+    assert [trial.number for trial in result.trials] == [0], f"Got trials {result.trials}."
+    assert "Study interrupted." in caplog.messages
+    assert not [record for record in caplog.records if record.exc_info], caplog.text
+    assert read_checkpoint_status(config(tmp_path, 3)) == CheckpointStatus.interrupted
