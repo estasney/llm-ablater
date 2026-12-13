@@ -15,14 +15,15 @@ from llm_ablater.config import Direction
 from llm_ablater.evaluation import Evaluation, ScoredResponse
 from llm_ablater.prompts import Prompt, TextPromptSet
 from llm_ablater.scorers.perplexity import (
+    BaselineFit,
     PerplexityConfig,
     PerplexityResponseScorer,
     PerplexityResponseScorerConfig,
     compute_perplexities,
+    fit_baseline,
     load_perplexity_meter,
     prepare_perplexity,
     prepare_perplexity_response_scorer,
-    read_baseline_threshold,
 )
 from tests.test_scorers import FixedResponses
 
@@ -89,7 +90,7 @@ def test_unset_threshold_is_the_percentile_of_base_model_perplexities(caplog: py
     """
     Arrange: no threshold, percentile 50. Base model responses of length 1, 3 and 5.
     Act: prepare, then label responses of length 3 and 4.
-    Assert: threshold 3, logged. Length 3 passes, length 4 gets the label.
+    Assert: threshold 3. The log line gives threshold, percentile, count, median and highest. Length 3 passes, length 4 gets the label.
     """
     prompts = [Prompt("s", "a"), Prompt("s", "b"), Prompt("s", "c")]
     base = FixedResponses(responses=["a", "aaa", "aaaaa"])
@@ -100,7 +101,10 @@ def test_unset_threshold_is_the_percentile_of_base_model_perplexities(caplog: py
         )
 
     assert response_scorer.threshold == pytest.approx(3.0)
-    assert "Perplexity threshold from the base model: 3.0" in caplog.text
+    assert (
+        "Perplexity threshold 3.0 from the base model: percentile 50 of 3 responses, median 3.0, highest 5.0"
+        in caplog.text
+    )
     assert response_scorer.score_responses(prompts[:2], ["yes", "yess"]) == [None, "incoherent"]
 
 
@@ -125,11 +129,14 @@ def test_baseline_threshold_ignores_infinite_perplexities_and_needs_a_finite_one
     """
     Arrange: baseline with an infinite value, and one with only infinite values.
     Act: read the 99th percentile.
-    Assert: the infinite value is ignored. Only infinite values fail.
+    Assert: the infinite value is ignored in threshold, count and median. Only infinite values fail.
     """
-    assert read_baseline_threshold([10.0, math.inf, 20.0], 99) == pytest.approx(19.9)
+    fit = fit_baseline([10.0, math.inf, 20.0], 99)
+
+    assert fit == BaselineFit(threshold=fit.threshold, percentile=99, count=2, median=fit.median, highest=20.0)
+    assert (fit.threshold, fit.median) == pytest.approx((19.9, 15.0))
     with pytest.raises(ValueError, match="Set the perplexity threshold"):
-        read_baseline_threshold([math.inf], 99)
+        fit_baseline([math.inf], 99)
 
 
 @pytest.mark.parametrize(("objective", "passed"), [(Direction.minimize, False), (None, None)])

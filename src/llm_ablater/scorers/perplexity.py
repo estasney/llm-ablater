@@ -3,6 +3,7 @@
 import logging
 import math
 from collections.abc import Sequence
+from dataclasses import dataclass
 from itertools import batched
 from typing import Literal, Protocol, cast
 
@@ -131,12 +132,30 @@ def load_perplexity_meter(settings: PerplexityResponseScorerConfig) -> CausalPer
             raise ValueError(f"{settings.model} tokenizer has no BOS or EOS token to start a response with")
 
 
-def read_baseline_threshold(baseline: Sequence[float], percentile: float) -> float:
+@dataclass(frozen=True)
+class BaselineFit:
+    """Threshold read from base model perplexities, with what it was read from."""
+
+    threshold: float
+    percentile: float
+    count: int
+    median: float
+    highest: float
+
+
+def fit_baseline(baseline: Sequence[float], percentile: float) -> BaselineFit:
     """Percentile of the finite baseline perplexities."""
     finite = [perplexity for perplexity in baseline if math.isfinite(perplexity)]
     if not finite:
         raise ValueError("The base model gave no response with a perplexity. Set the perplexity threshold.")
-    return torch.quantile(torch.tensor(finite, dtype=torch.float64), percentile / 100).item()
+    values = torch.tensor(finite, dtype=torch.float64)
+    return BaselineFit(
+        threshold=torch.quantile(values, percentile / 100).item(),
+        percentile=percentile,
+        count=len(finite),
+        median=torch.quantile(values, 0.5).item(),
+        highest=max(finite),
+    )
 
 
 class PerplexityResponseScorer:
@@ -163,9 +182,16 @@ def prepare_perplexity_response_scorer(
     if settings.threshold is not None:
         return PerplexityResponseScorer(settings, meter, settings.threshold)
     baseline = meter.measure_perplexities(model.generate_responses(prompts))
-    threshold = read_baseline_threshold(baseline, settings.baseline_percentile)
-    logging.getLogger(__name__).info("Perplexity threshold from the base model: %.1f", threshold)
-    return PerplexityResponseScorer(settings, meter, threshold)
+    fit = fit_baseline(baseline, settings.baseline_percentile)
+    logging.getLogger(__name__).info(
+        "Perplexity threshold %.1f from the base model: percentile %g of %d responses, median %.1f, highest %.1f",
+        fit.threshold,
+        fit.percentile,
+        fit.count,
+        fit.median,
+        fit.highest,
+    )
+    return PerplexityResponseScorer(settings, meter, fit.threshold)
 
 
 class Perplexity:
