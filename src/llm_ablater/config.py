@@ -121,7 +121,7 @@ class StudyConfig(BaseModel):
     checkpoint_dir: Path = Path("checkpoints")
     responses_dir: Adjustable[Path | None] = Field(
         default=None,
-        description="Folder for scored responses, one JSONL file per model. Unset stores none.",
+        description="Folder for scored responses, JSONL file per model.",
     )
 
     @model_validator(mode="after")

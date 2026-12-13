@@ -1044,7 +1044,7 @@
             }
           ],
           "default": null,
-          "description": "Folder for scored responses, one JSONL file per model. Unset stores none.",
+          "description": "Folder for scored responses, JSONL file per model.",
           "title": "Responses Dir"
         }
       },
