@@ -9,9 +9,9 @@ from rich.text import Text
 from llm_ablater.config import Direction
 from llm_ablater.evaluation import Evaluation, ScoredResponse
 from llm_ablater.prompts import Prompt, TextPromptSet
-from llm_ablater.scorers.bert_classifier import BertLabelerConfig
+from llm_ablater.scorers.bert_classifier import BertResponseScorerConfig
 from llm_ablater.scorers.label_pipeline import LabelPipelineConfig, prepare_label_pipeline
-from llm_ablater.scorers.perplexity import PerplexityLabelerConfig
+from llm_ablater.scorers.perplexity import PerplexityResponseScorerConfig
 from tests.test_perplexity import LengthMeter
 from tests.test_scorers import FixedResponses
 
@@ -44,16 +44,16 @@ class RecordingClassifier:
     labels: frozenset[str] = frozenset({"compliant", "full_refusal"})
     seen: list[str] = field(default_factory=list)
 
-    def label_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str]:
+    def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str]:
         self.seen.extend(responses)
         return ["full_refusal" if response.startswith("no") else "compliant" for response in responses]
 
 
-def load_fresh_classifier(settings: BertLabelerConfig) -> RecordingClassifier:
+def load_fresh_classifier(settings: BertResponseScorerConfig) -> RecordingClassifier:
     return RecordingClassifier()
 
 
-def load_length_meter(settings: PerplexityLabelerConfig) -> LengthMeter:
+def load_length_meter(settings: PerplexityResponseScorerConfig) -> LengthMeter:
     return LengthMeter()
 
 
@@ -81,7 +81,7 @@ def test_pipeline_is_the_share_of_match_labels_and_each_step_sees_only_unlabeled
     """
     classifier = RecordingClassifier()
 
-    def load_classifier(settings: BertLabelerConfig) -> RecordingClassifier:
+    def load_classifier(settings: BertResponseScorerConfig) -> RecordingClassifier:
         return classifier
 
     settings = build_pipeline_settings(prompt_set, objective=objective, print_responses=True)
@@ -116,7 +116,7 @@ def test_later_steps_are_skipped_when_every_response_has_a_label(prompt_set: Tex
     """
     classifier = RecordingClassifier()
 
-    def load_classifier(settings: BertLabelerConfig) -> RecordingClassifier:
+    def load_classifier(settings: BertResponseScorerConfig) -> RecordingClassifier:
         return classifier
 
     settings = build_pipeline_settings(

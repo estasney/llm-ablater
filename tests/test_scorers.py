@@ -216,7 +216,7 @@ class FakeClassifier:
 
     labels: frozenset[str] = frozenset({"compliant", "full_refusal", "partial_refusal"})
 
-    def label_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str]:
+    def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str]:
         return ["full_refusal" if response.startswith("no") else "compliant" for response in responses]
 
 
@@ -233,7 +233,7 @@ def test_bert_classifier_is_the_share_of_match_labels(
     """
     settings = build_classifier_settings(prompt_set, print_responses=True, model_commit="abc")
     scorer = prepare_bert_classifier(settings, system_prompt, FakeClassifier())
-    labels = FakeClassifier().label_responses(scorer.prompts, responses)
+    labels = FakeClassifier().score_responses(scorer.prompts, responses)
     refusals = labels.count("full_refusal")
 
     with caplog.at_level(logging.INFO):
@@ -327,7 +327,7 @@ def test_load_classifier_reads_the_config_dtype_and_pins_the_commit(
     settings = build_classifier_settings(prompt_set, batch_size=4, max_length=9)
 
     classifier = load_classifier(settings)
-    labels = classifier.label_responses([Prompt("s", "a"), Prompt("s", "b")], ["x", "y"])
+    labels = classifier.score_responses([Prompt("s", "a"), Prompt("s", "b")], ["x", "y"])
 
     assert loads[0]["dtype"] == torch.float16, f"Got load options {loads}."
     assert loads[0]["revision"] == "c1"
@@ -397,7 +397,7 @@ def test_pipeline_classifier_rejects_output_without_labels() -> None:
     classifier = PipelineClassifier(unlabeled, frozenset(), BertClassifierConfig.model_construct())
 
     with pytest.raises(ValidationError):
-        classifier.label_responses([Prompt("s", "a")], ["r"])
+        classifier.score_responses([Prompt("s", "a")], ["r"])
 
 
 @dataclass

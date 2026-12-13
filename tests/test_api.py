@@ -22,11 +22,11 @@ from llm_ablater.prompts import JsonlPromptSet, Prompt, TextPromptSet
 from llm_ablater.quantization import Bnb4bitQuantization, NoQuantization, QuantizationConfig
 from llm_ablater.run_config import RunConfig
 from llm_ablater.scorers.benchmark_score import BenchmarkRun, BenchmarkScore, BenchmarkScoreConfig
-from llm_ablater.scorers.bert_classifier import BertClassifierConfig, BertLabelerConfig
+from llm_ablater.scorers.bert_classifier import BertClassifierConfig, BertResponseScorerConfig
 from llm_ablater.scorers.keyword_rate import KeywordRateConfig
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig
 from llm_ablater.scorers.label_pipeline import LabelPipelineConfig
-from llm_ablater.scorers.perplexity import PerplexityConfig, PerplexityLabelerConfig
+from llm_ablater.scorers.perplexity import PerplexityConfig, PerplexityResponseScorerConfig
 from llm_ablater.scorers.response_length import ResponseLengthConfig
 from llm_ablater.study import ExistingStudy
 from tests.fakes import FakeGenerator, FakeTokenizer
@@ -116,10 +116,10 @@ def test_run_prepares_every_scorer_kind(
     class FakeClassifier:
         labels: frozenset[str] = frozenset({"compliant", "full_refusal", "partial_refusal"})
 
-        def label_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str]:
+        def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str]:
             return ["compliant"] * len(responses)
 
-    def fake_load_classifier(settings: BertLabelerConfig) -> FakeClassifier:
+    def fake_load_classifier(settings: BertResponseScorerConfig) -> FakeClassifier:
         return FakeClassifier()
 
     @dataclass(frozen=True)
@@ -127,7 +127,7 @@ def test_run_prepares_every_scorer_kind(
         def measure_perplexities(self, responses: Sequence[str]) -> list[float]:
             return [1.0] * len(responses)
 
-    def fake_load_meter(settings: PerplexityLabelerConfig) -> FakeMeter:
+    def fake_load_meter(settings: PerplexityResponseScorerConfig) -> FakeMeter:
         return FakeMeter()
 
     def fake_load(model: ModelConfig, generation: GenerationConfig, quantization: NoQuantization) -> FakeLoaded:
@@ -163,7 +163,7 @@ def test_run_prepares_every_scorer_kind(
             PerplexityConfig(prompts=prompts),
             LabelPipelineConfig(
                 score_name="Gated refusals",
-                steps=(PerplexityLabelerConfig(), BertLabelerConfig(model="owner/classifier")),
+                steps=(PerplexityResponseScorerConfig(), BertResponseScorerConfig(model="owner/classifier")),
                 match_labels=("full_refusal", "incoherent"),
                 prompts=prompts,
             ),

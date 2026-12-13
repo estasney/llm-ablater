@@ -331,7 +331,7 @@
       "title": "BertClassifierConfig",
       "type": "object"
     },
-    "BertLabelerConfig": {
+    "BertResponseScorerConfig": {
       "additionalProperties": false,
       "description": "Classifier fields. Used alone as a pipeline step.",
       "properties": {
@@ -420,7 +420,7 @@
       "required": [
         "model"
       ],
-      "title": "BertLabelerConfig",
+      "title": "BertResponseScorerConfig",
       "type": "object"
     },
     "Bnb4bitQuantization": {
@@ -816,7 +816,7 @@
           "description": "Prompts to score."
         },
         "steps": {
-          "description": "Labelers, run in order. Each sees only the responses with no label yet.",
+          "description": "Response scorers, run in order. Each sees only the responses with no label yet.",
           "items": {
             "$ref": "#/$defs/StepConfig"
           },
@@ -1111,7 +1111,7 @@
       "title": "PerplexityConfig",
       "type": "object"
     },
-    "PerplexityLabelerConfig": {
+    "PerplexityResponseScorerConfig": {
       "additionalProperties": false,
       "description": "Perplexity fields. Used alone as a pipeline step.",
       "properties": {
@@ -1205,7 +1205,7 @@
           "type": "number"
         }
       },
-      "title": "PerplexityLabelerConfig",
+      "title": "PerplexityResponseScorerConfig",
       "type": "object"
     },
     "ProbeConfig": {
@@ -1426,17 +1426,17 @@
     "StepConfig": {
       "discriminator": {
         "mapping": {
-          "bert_classifier": "#/$defs/BertLabelerConfig",
-          "perplexity": "#/$defs/PerplexityLabelerConfig"
+          "bert_classifier": "#/$defs/BertResponseScorerConfig",
+          "perplexity": "#/$defs/PerplexityResponseScorerConfig"
         },
         "propertyName": "kind"
       },
       "oneOf": [
         {
-          "$ref": "#/$defs/PerplexityLabelerConfig"
+          "$ref": "#/$defs/PerplexityResponseScorerConfig"
         },
         {
-          "$ref": "#/$defs/BertLabelerConfig"
+          "$ref": "#/$defs/BertResponseScorerConfig"
         }
       ]
     },

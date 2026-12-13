@@ -15,10 +15,10 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, PreTrainedModel, P
 from llm_ablater.config import Adjustable, Direction, InstanceName, name_instance
 from llm_ablater.evaluation import Evaluation, OutputSource, ScorerResult
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
-from llm_ablater.scorers.labels import score_labels
+from llm_ablater.scorers.response_scorers import score_labels
 
 
-class PerplexityLabelerConfig(BaseModel):
+class PerplexityResponseScorerConfig(BaseModel):
     """Perplexity fields. Used alone as a pipeline step."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -42,7 +42,7 @@ class PerplexityLabelerConfig(BaseModel):
     )
 
 
-class PerplexityConfig(PerplexityLabelerConfig):
+class PerplexityConfig(PerplexityResponseScorerConfig):
     instance_name: InstanceName | None = None
     score_name: str = Field(default="Incoherent responses", description="Score name.")
     prompts: PromptSet = Field(description="Prompts to score.")
@@ -70,7 +70,7 @@ class CausalPerplexity:
         network: PreTrainedModel,
         tokenizer: PreTrainedTokenizerBase,
         start_token: int,
-        settings: PerplexityLabelerConfig,
+        settings: PerplexityResponseScorerConfig,
     ) -> None:
         self.network = network
         self.tokenizer = tokenizer
@@ -106,7 +106,7 @@ class CausalPerplexity:
                     raise TypeError(f"{self.settings.model} logits are {type(other).__name__}, not a Tensor")
 
 
-def load_perplexity_meter(settings: PerplexityLabelerConfig) -> CausalPerplexity:
+def load_perplexity_meter(settings: PerplexityResponseScorerConfig) -> CausalPerplexity:
     # Auto class from_pretrained is untyped.
     match cast(object, AutoTokenizer.from_pretrained(settings.model, revision=settings.model_commit)):
         case PreTrainedTokenizerBase() as tokenizer:
@@ -139,8 +139,8 @@ def read_baseline_threshold(baseline: Sequence[float], percentile: float) -> flo
     return torch.quantile(torch.tensor(finite, dtype=torch.float64), percentile / 100).item()
 
 
-class PerplexityLabeler:
-    def __init__(self, settings: PerplexityLabelerConfig, meter: PerplexityMeter, threshold: float) -> None:
+class PerplexityResponseScorer:
+    def __init__(self, settings: PerplexityResponseScorerConfig, meter: PerplexityMeter, threshold: float) -> None:
         self.settings = settings
         self.meter = meter
         self.threshold = threshold
@@ -149,32 +149,34 @@ class PerplexityLabeler:
     def labels(self) -> frozenset[str]:
         return frozenset({self.settings.label})
 
-    def label_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str | None]:
+    def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str | None]:
         return [
             self.settings.label if perplexity > self.threshold else None
             for perplexity in self.meter.measure_perplexities(responses)
         ]
 
 
-def prepare_perplexity_labeler(
-    settings: PerplexityLabelerConfig, meter: PerplexityMeter, model: OutputSource, prompts: Sequence[Prompt]
-) -> PerplexityLabeler:
+def prepare_perplexity_response_scorer(
+    settings: PerplexityResponseScorerConfig, meter: PerplexityMeter, model: OutputSource, prompts: Sequence[Prompt]
+) -> PerplexityResponseScorer:
     """Call before any edit. Unset threshold comes from base model responses."""
     if settings.threshold is not None:
-        return PerplexityLabeler(settings, meter, settings.threshold)
+        return PerplexityResponseScorer(settings, meter, settings.threshold)
     baseline = meter.measure_perplexities(model.generate_responses(prompts))
     threshold = read_baseline_threshold(baseline, settings.baseline_percentile)
     logging.getLogger(__name__).info("Perplexity threshold from the base model: %.1f", threshold)
-    return PerplexityLabeler(settings, meter, threshold)
+    return PerplexityResponseScorer(settings, meter, threshold)
 
 
 class Perplexity:
     """Share of responses with the label."""
 
-    def __init__(self, settings: PerplexityConfig, prompts: tuple[Prompt, ...], labeler: PerplexityLabeler) -> None:
+    def __init__(
+        self, settings: PerplexityConfig, prompts: tuple[Prompt, ...], response_scorer: PerplexityResponseScorer
+    ) -> None:
         self.settings = settings
         self.prompts = prompts
-        self.labeler = labeler
+        self.response_scorer = response_scorer
 
     @property
     def name(self) -> str:
@@ -189,8 +191,8 @@ class Perplexity:
         return score_labels(
             self.prompts,
             responses,
-            self.labeler.label_responses(self.prompts, responses),
-            self.labeler.labels,
+            self.response_scorer.score_responses(self.prompts, responses),
+            self.response_scorer.labels,
             self.settings.objective,
             print_responses=self.settings.print_responses,
         )
@@ -201,4 +203,4 @@ def prepare_perplexity(
 ) -> Perplexity:
     """Call before any edit."""
     prompts = tuple(load_prompts(settings.prompts, system_prompt))
-    return Perplexity(settings, prompts, prepare_perplexity_labeler(settings, meter, model, prompts))
+    return Perplexity(settings, prompts, prepare_perplexity_response_scorer(settings, meter, model, prompts))

@@ -1,4 +1,4 @@
-"""Labeler interface, and the score every label scorer gives."""
+"""Response scorer interface, and the score every label scorer gives."""
 
 import logging
 from collections.abc import Collection, Sequence
@@ -10,13 +10,13 @@ from llm_ablater.prompts import Prompt
 from llm_ablater.scorers.responses import judge_match, log_responses
 
 
-class ResponseLabeler(Protocol):
+class ResponseScorer(Protocol):
     @property
     def labels(self) -> frozenset[str]:
         """Every label it can give."""
         ...
 
-    def label_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> Sequence[str | None]:
+    def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> Sequence[str | None]:
         """One per response. None means no label."""
         ...
 

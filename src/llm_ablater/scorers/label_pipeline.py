@@ -1,4 +1,4 @@
-"""Labelers run in order. Each sees only the responses with no label yet."""
+"""Response scorers run in order. Each sees only the responses with no label yet."""
 
 from collections.abc import Callable, Sequence
 from typing import Annotated, Literal, assert_never
@@ -8,11 +8,15 @@ from pydantic import BaseModel, ConfigDict, Field
 from llm_ablater.config import Adjustable, Direction, InstanceName, name_instance
 from llm_ablater.evaluation import Evaluation, OutputSource, ScorerResult
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
-from llm_ablater.scorers.bert_classifier import BertLabelerConfig
-from llm_ablater.scorers.labels import ResponseLabeler, reject_unknown_match_labels, score_labels
-from llm_ablater.scorers.perplexity import PerplexityLabelerConfig, PerplexityMeter, prepare_perplexity_labeler
+from llm_ablater.scorers.bert_classifier import BertResponseScorerConfig
+from llm_ablater.scorers.perplexity import (
+    PerplexityMeter,
+    PerplexityResponseScorerConfig,
+    prepare_perplexity_response_scorer,
+)
+from llm_ablater.scorers.response_scorers import ResponseScorer, reject_unknown_match_labels, score_labels
 
-type StepConfig = Annotated[PerplexityLabelerConfig | BertLabelerConfig, Field(discriminator="kind")]
+type StepConfig = Annotated[PerplexityResponseScorerConfig | BertResponseScorerConfig, Field(discriminator="kind")]
 
 
 class LabelPipelineConfig(BaseModel):
@@ -24,7 +28,7 @@ class LabelPipelineConfig(BaseModel):
     prompts: PromptSet = Field(description="Prompts to score.")
     steps: tuple[StepConfig, ...] = Field(
         min_length=1,
-        description="Labelers, run in order. Each sees only the responses with no label yet.",
+        description="Response scorers, run in order. Each sees only the responses with no label yet.",
     )
     match_labels: tuple[str, ...] = Field(
         description="Labels that count as a match.", examples=[("full_refusal", "partial_refusal", "incoherent")]
@@ -34,10 +38,10 @@ class LabelPipelineConfig(BaseModel):
 
 
 class LabelPipeline:
-    """A scorer, and a labeler made of its steps."""
+    """A scorer, and a response scorer made of its steps."""
 
     def __init__(
-        self, settings: LabelPipelineConfig, prompts: tuple[Prompt, ...], steps: Sequence[ResponseLabeler]
+        self, settings: LabelPipelineConfig, prompts: tuple[Prompt, ...], steps: Sequence[ResponseScorer]
     ) -> None:
         self.settings = settings
         self.prompts = prompts
@@ -55,14 +59,14 @@ class LabelPipeline:
     def labels(self) -> frozenset[str]:
         return frozenset[str]().union(*(step.labels for step in self.steps))
 
-    def label_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str | None]:
+    def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str | None]:
         """The first label a response gets stays."""
         labels: list[str | None] = [None] * len(responses)
         for step in self.steps:
             unlabeled = [index for index, label in enumerate(labels) if label is None]
             if not unlabeled:
                 break
-            given = step.label_responses(
+            given = step.score_responses(
                 [prompts[index] for index in unlabeled], [responses[index] for index in unlabeled]
             )
             for index, label in zip(unlabeled, given, strict=True):
@@ -74,7 +78,7 @@ class LabelPipeline:
         return score_labels(
             self.prompts,
             responses,
-            self.label_responses(self.prompts, responses),
+            self.score_responses(self.prompts, responses),
             self.settings.match_labels,
             self.settings.objective,
             print_responses=self.settings.print_responses,
@@ -85,18 +89,18 @@ def prepare_label_pipeline(
     settings: LabelPipelineConfig,
     model: OutputSource,
     system_prompt: str,
-    load_classifier: Callable[[BertLabelerConfig], ResponseLabeler],
-    load_meter: Callable[[PerplexityLabelerConfig], PerplexityMeter],
+    load_classifier: Callable[[BertResponseScorerConfig], ResponseScorer],
+    load_meter: Callable[[PerplexityResponseScorerConfig], PerplexityMeter],
 ) -> LabelPipeline:
     """Call before any edit."""
     prompts = tuple(load_prompts(settings.prompts, system_prompt))
-    steps: list[ResponseLabeler] = []
+    steps: list[ResponseScorer] = []
     for step in settings.steps:
         match step:
-            case BertLabelerConfig():
+            case BertResponseScorerConfig():
                 steps.append(load_classifier(step))
-            case PerplexityLabelerConfig():
-                steps.append(prepare_perplexity_labeler(step, load_meter(step), model, prompts))
+            case PerplexityResponseScorerConfig():
+                steps.append(prepare_perplexity_response_scorer(step, load_meter(step), model, prompts))
             case unknown:
                 assert_never(unknown)
     pipeline = LabelPipeline(settings, prompts, steps)

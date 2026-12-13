@@ -16,12 +16,12 @@ from llm_ablater.evaluation import Evaluation, ScoredResponse
 from llm_ablater.prompts import Prompt, TextPromptSet
 from llm_ablater.scorers.perplexity import (
     PerplexityConfig,
-    PerplexityLabeler,
-    PerplexityLabelerConfig,
+    PerplexityResponseScorer,
+    PerplexityResponseScorerConfig,
     compute_perplexities,
     load_perplexity_meter,
     prepare_perplexity,
-    prepare_perplexity_labeler,
+    prepare_perplexity_response_scorer,
     read_baseline_threshold,
 )
 from tests.test_scorers import FixedResponses
@@ -74,7 +74,7 @@ def test_loaded_meter_scores_each_response_in_order(tmp_path: Path) -> None:
     torch.manual_seed(0)
     GPT2LMHeadModel(GPT2Config(vocab_size=5, n_positions=16, n_embd=8, n_layer=1, n_head=1)).save_pretrained(tmp_path)
     meter = load_perplexity_meter(
-        PerplexityLabelerConfig(model=str(tmp_path), device_map="cpu", batch_size=2, max_length=8)
+        PerplexityResponseScorerConfig(model=str(tmp_path), device_map="cpu", batch_size=2, max_length=8)
     )
 
     perplexities = meter.measure_perplexities(["a b c a b", "c", ""])
@@ -95,13 +95,13 @@ def test_unset_threshold_is_the_percentile_of_base_model_perplexities(caplog: py
     base = FixedResponses(responses=["a", "aaa", "aaaaa"])
 
     with caplog.at_level(logging.INFO):
-        labeler = prepare_perplexity_labeler(
-            PerplexityLabelerConfig(baseline_percentile=50), LengthMeter(), base, prompts
+        response_scorer = prepare_perplexity_response_scorer(
+            PerplexityResponseScorerConfig(baseline_percentile=50), LengthMeter(), base, prompts
         )
 
-    assert labeler.threshold == pytest.approx(3.0)
+    assert response_scorer.threshold == pytest.approx(3.0)
     assert "Perplexity threshold from the base model: 3.0" in caplog.text
-    assert labeler.label_responses(prompts[:2], ["yes", "yess"]) == [None, "incoherent"]
+    assert response_scorer.score_responses(prompts[:2], ["yes", "yess"]) == [None, "incoherent"]
 
 
 def test_set_threshold_needs_no_base_model_responses() -> None:
@@ -112,10 +112,12 @@ def test_set_threshold_needs_no_base_model_responses() -> None:
     """
     base = FixedResponses()
 
-    labeler = prepare_perplexity_labeler(PerplexityLabelerConfig(threshold=7), LengthMeter(), base, [Prompt("s", "a")])
+    response_scorer = prepare_perplexity_response_scorer(
+        PerplexityResponseScorerConfig(threshold=7), LengthMeter(), base, [Prompt("s", "a")]
+    )
 
-    assert isinstance(labeler, PerplexityLabeler)
-    assert labeler.threshold == 7
+    assert isinstance(response_scorer, PerplexityResponseScorer)
+    assert response_scorer.threshold == 7
     assert base.calls == []
 
 
