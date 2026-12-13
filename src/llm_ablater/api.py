@@ -27,7 +27,7 @@ from llm_ablater.scorers.bert_classifier import BertClassifierConfig, load_class
 from llm_ablater.scorers.keyword_rate import KeywordRateConfig, prepare_keyword_rate
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig, prepare_kl_divergence
 from llm_ablater.scorers.response_length import ResponseLengthConfig, prepare_response_length
-from llm_ablater.study import ExistingStudy, StudyResult, TrialRecord, compute_scores, read_run_state, run_study
+from llm_ablater.study import ExistingStudy, StudyResult, TrialRecord, read_run_state, run_scorers, run_study
 
 
 @dataclass
@@ -219,7 +219,7 @@ def evaluate_model(config: RunConfig, model_id: str) -> dict[str, Score]:
             baselines[index] if index in baselines else prepare_scorer(scorer, evaluated, text, system_prompt)
             for index, scorer in enumerate(config.scorers)
         ]
-        return compute_scores(scorers, text)
+        return {name: Score(result.value, result.text) for name, result in run_scorers(scorers, text).items()}
 
 
 def prepare_scorer(config: ScorerConfig, loaded: LoadedModel, text: TextModel, system_prompt: str) -> Scorer:

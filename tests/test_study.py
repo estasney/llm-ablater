@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from torch import Tensor
 
 from llm_ablater.config import Direction, ModelConfig, StudyConfig
-from llm_ablater.evaluation import Evaluation, OutputSource, Score
+from llm_ablater.evaluation import Evaluation, OutputSource, ScorerResult
 from llm_ablater.method import EditableModel, EditSite
 from llm_ablater.methods.abliteration import AbliterationConfig
 from llm_ablater.probe import RunState
@@ -113,9 +113,9 @@ class DistanceScorer:
     def objective(self) -> Direction | None:
         return Direction.minimize
 
-    def compute_score(self, evaluation: Evaluation) -> Score:
+    def compute_score(self, evaluation: Evaluation) -> ScorerResult:
         distance = abs(evaluation.compute_logits((Prompt("", "x"),)).item() - self.target)
-        return Score(value=distance, text=f"{distance:.{self.precision}f}")
+        return ScorerResult(value=distance, text=f"{distance:.{self.precision}f}")
 
 
 @dataclass(frozen=True)
@@ -131,8 +131,8 @@ class ReportedScorer:
     def objective(self) -> Direction | None:
         return None
 
-    def compute_score(self, evaluation: Evaluation) -> Score:
-        return Score(value=self.value, text=self.text)
+    def compute_score(self, evaluation: Evaluation) -> ScorerResult:
+        return ScorerResult(value=self.value, text=self.text)
 
 
 def config(
