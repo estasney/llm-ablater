@@ -21,6 +21,7 @@ from llm_ablater.evaluation import Evaluation, OutputSource, Score, Scorer, Scor
 from llm_ablater.method import EditableModel, Method
 from llm_ablater.probe import RunState
 from llm_ablater.progress import MemoryUsage, describe_memory, format_duration
+from llm_ablater.response_store import ResponseStore
 from llm_ablater.run_config import RunConfig
 
 
@@ -177,6 +178,7 @@ def run_study[P: BaseModel](
     existing: ExistingStudy,
     clock: Callable[[], float],
     read_memory: Callable[[], MemoryUsage],
+    store: ResponseStore,
 ) -> StudyResult[P]:
     logger = logging.getLogger(__name__)
     objectives = [scorer for scorer in scorers if scorer.objective is not None]
@@ -201,6 +203,7 @@ def run_study[P: BaseModel](
     study.set_user_attr("config", config.model_dump_json())
     study.set_user_attr("run_state", asdict(state))
     study.set_user_attr("finished", value=False)
+    store.append(None, baseline_results)
     completed = len(study.get_trials(states=(TrialState.COMPLETE,)))
     first_trial_number = len(study.trials)
     start = clock()
@@ -230,6 +233,7 @@ def run_study[P: BaseModel](
             logger.info("Estimated remaining time: %s", format_duration(elapsed / finished * remaining))
         for line in describe_memory(read_memory()):
             logger.info("%s", line)
+        store.append(trial.number, results)
         return tuple(scores[scorer.name].value for scorer in objectives)
 
     study.optimize(score_trial, n_trials=max(config.study.n_trials - completed, 0))

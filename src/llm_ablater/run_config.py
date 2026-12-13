@@ -33,10 +33,14 @@ class RunConfig(BaseModel):
     scorers: list[ScorerConfig] = Field(min_length=1)
 
     @property
-    def checkpoint_path(self) -> Path:
+    def model_file_name(self) -> str:
         """Characters other than letters, digits, `_` and `-` become `--`."""
         name = "".join(character if character.isalnum() or character in "_-" else "--" for character in self.model.id)
-        return self.study.checkpoint_dir / f"{name}.jsonl"
+        return f"{name}.jsonl"
+
+    @property
+    def checkpoint_path(self) -> Path:
+        return self.study.checkpoint_dir / self.model_file_name
 
     @model_validator(mode="after")
     def require_unique_instances(self) -> Self:

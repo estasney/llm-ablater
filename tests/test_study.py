@@ -15,12 +15,13 @@ from pydantic import BaseModel
 from torch import Tensor
 
 from llm_ablater.config import Direction, ModelConfig, StudyConfig
-from llm_ablater.evaluation import Evaluation, OutputSource, ScorerResult
+from llm_ablater.evaluation import Evaluation, OutputSource, ScoredResponse, ScorerResult
 from llm_ablater.method import EditableModel, EditSite
 from llm_ablater.methods.abliteration import AbliterationConfig
 from llm_ablater.probe import RunState
 from llm_ablater.progress import GpuMemory, MemoryUsage, describe_memory, format_duration
 from llm_ablater.prompts import Prompt, TextPromptSet
+from llm_ablater.response_store import NoResponseStore, StoredResponse, build_response_store
 from llm_ablater.run_config import RunConfig
 from llm_ablater.scorers.keyword_rate import KeywordRateConfig
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig
@@ -135,6 +136,32 @@ class ReportedScorer:
         return ScorerResult(value=self.value, text=self.text)
 
 
+@dataclass(frozen=True)
+class EchoScorer:
+    """Scores the response to each prompt. Fails once the model is edited, if `fail_edited`."""
+
+    prompts: tuple[Prompt, ...] = (Prompt("s", "x"), Prompt("s", "y"))
+    fail_edited: bool = False
+
+    @property
+    def name(self) -> str:
+        return "echo"
+
+    @property
+    def objective(self) -> Direction | None:
+        return None
+
+    def compute_score(self, evaluation: Evaluation) -> ScorerResult:
+        responses = evaluation.generate_responses(self.prompts)
+        if self.fail_edited and responses != ["0.0"] * len(self.prompts):
+            raise RuntimeError("scorer failed")
+        scored = tuple(
+            ScoredResponse(prompt, response, None, None)
+            for prompt, response in zip(self.prompts, responses, strict=True)
+        )
+        return ScorerResult(value=0.0, text="0", responses=scored)
+
+
 def config(
     checkpoints: Path,
     n_trials: int,
@@ -142,12 +169,15 @@ def config(
     seed: int = 0,
     *,
     print_responses: bool = False,
+    responses_dir: Path | None = None,
 ) -> RunConfig:
     """Prompt files are never read. The study gets model, method and scorers directly."""
     prompts = TextPromptSet(source=Path("prompts.txt"))
     return RunConfig(
         model=ModelConfig(id="owner/model"),
-        study=StudyConfig(n_trials=n_trials, n_startup_trials=1, seed=seed, checkpoint_dir=checkpoints),
+        study=StudyConfig(
+            n_trials=n_trials, n_startup_trials=1, seed=seed, checkpoint_dir=checkpoints, responses_dir=responses_dir
+        ),
         method=AbliterationConfig(good_prompts=prompts, bad_prompts=prompts),
         scorers=[
             KLDivergenceConfig(prompts=prompts, objective=objective),
@@ -163,19 +193,24 @@ def study(
     seed: int = 0,
     *,
     print_responses: bool = False,
+    responses_dir: Path | None = None,
+    echo: EchoScorer | None = None,
 ) -> list[tuple[int, float]]:
+    """Responses are stored as the config sets. `echo` adds a scorer with responses."""
     model = ShiftModel(ShiftedOutputs())
+    run_config = config(checkpoints, n_trials, seed=seed, print_responses=print_responses, responses_dir=responses_dir)
     result = run_study(
-        config(checkpoints, n_trials, seed=seed, print_responses=print_responses),
+        run_config,
         model,
         ShiftMethod(model),
-        [DistanceScorer(), ReportedScorer()],
+        [DistanceScorer(), ReportedScorer(), *([] if echo is None else [echo])],
         RunState(batch_size=4, response_prefix="P"),
         existing,
         count().__next__,
         partial(MemoryUsage, resident=0, gpu=None),
+        build_response_store(run_config),
     )
-    baseline = {name: score.value for name, score in result.baseline.items()}
+    baseline = {name: score.value for name, score in result.baseline.items() if name != "echo"}
     assert baseline == {"distance": pytest.approx(0.3), "reported": 1.0}, f"Got baseline {result.baseline}."
     assert model.state.amount == 0.0, "Expected the model reset after the study."
     return [(trial.number, trial.parameters.amount) for trial in result.trials]
@@ -198,6 +233,7 @@ def test_study_records_each_trial_with_its_parameters_and_scores(tmp_path: Path)
         ExistingStudy.resume,
         count().__next__,
         partial(MemoryUsage, resident=0, gpu=None),
+        NoResponseStore(),
     )
 
     assert [trial.number for trial in result.trials] == [0, 1, 2], f"Got trials {result.trials}."
@@ -352,6 +388,7 @@ def test_study_logs_and_records_each_trial_with_its_baseline(
             ExistingStudy.resume,
             count().__next__,
             partial(MemoryUsage, resident=0, gpu=None),
+            NoResponseStore(),
         )
     summaries = [
         f"distance: {trial.scores['distance'].text} (baseline {distance_baseline}), "
@@ -411,6 +448,7 @@ def test_study_logs_the_progress_of_each_trial(
             ExistingStudy.resume,
             iter(accumulate([0.0] + [trial_seconds] * new_trials)).__next__,
             lambda: memory,
+            NoResponseStore(),
         )
     new_records = result.trials[completed:]
     expected = [
@@ -469,3 +507,81 @@ def test_resume_of_a_checkpoint_with_float_scores_asks_for_a_restart(
 
     with pytest.raises(ValueError, match="older version"):
         study(tmp_path, completed_trials + 1)
+
+
+def read_rows(path: Path) -> list[StoredResponse]:
+    return [StoredResponse.model_validate_json(line) for line in path.read_text().splitlines()]
+
+
+def test_study_without_a_responses_folder_stores_no_responses(tmp_path: Path) -> None:
+    """
+    Arrange: no responses folder. Scorer with responses.
+    Act: two trials.
+    Assert: the checkpoint is the only file. No folder.
+    """
+    study(tmp_path, 2, echo=EchoScorer())
+
+    assert [path.name for path in tmp_path.iterdir()] == ["owner--model.jsonl"], f"Got {list(tmp_path.iterdir())}."
+
+
+def test_study_stores_baseline_and_trial_responses_by_scorer_and_prompt(tmp_path: Path) -> None:
+    """
+    Arrange: responses folder. Scorers with and without responses.
+    Act: two trials.
+    Assert: rows for the baseline, then each trial, one per prompt of the scorer with responses. File named as the checkpoint.
+    """
+    responses_dir = tmp_path / "responses"
+    trials = study(tmp_path / "checkpoints", 2, responses_dir=responses_dir, echo=EchoScorer())
+
+    rows = read_rows(responses_dir / "owner--model.jsonl")
+
+    expected = [
+        (trial, "echo", "s", user, response)
+        for trial, response in [(None, "0.0"), *((number, str(amount)) for number, amount in trials)]
+        for user in ["x", "y"]
+    ]
+    assert [(row.trial, row.scorer, row.system_prompt, row.prompt, row.response) for row in rows] == expected
+    assert {row.model for row in rows} == {"owner/model"}
+
+
+def test_resume_with_a_new_responses_folder_stores_the_rest_and_restart_keeps_them(tmp_path: Path) -> None:
+    """
+    Arrange: checkpoint, one trial, no responses folder.
+    Act: resume with two trials and a responses folder. Then restart with one trial.
+    Assert: resume stores the baseline and the added trial. Restart appends its baseline and trial to them.
+    """
+    responses_dir = tmp_path / "responses"
+    study(tmp_path / "checkpoints", 1, echo=EchoScorer())
+
+    study(tmp_path / "checkpoints", 2, responses_dir=responses_dir, echo=EchoScorer())
+    resumed = [row.trial for row in read_rows(responses_dir / "owner--model.jsonl")]
+    study(tmp_path / "checkpoints", 1, ExistingStudy.restart, responses_dir=responses_dir, echo=EchoScorer())
+    restarted = [row.trial for row in read_rows(responses_dir / "owner--model.jsonl")]
+
+    assert resumed == [None, None, 1, 1], f"Got {resumed}."
+    assert restarted == [*resumed, None, None, 0, 0], f"Got {restarted}."
+
+
+def test_failed_trial_stores_no_responses(tmp_path: Path) -> None:
+    """
+    Arrange: responses folder. Scorer that fails once the model is edited.
+    Act: one trial.
+    Assert: trial raises. Only the baseline rows are stored.
+    """
+    responses_dir = tmp_path / "responses"
+
+    with pytest.raises(RuntimeError, match="scorer failed"):
+        study(tmp_path / "checkpoints", 1, responses_dir=responses_dir, echo=EchoScorer(fail_edited=True))
+
+    assert [row.trial for row in read_rows(responses_dir / "owner--model.jsonl")] == [None, None]
+
+
+@pytest.mark.parametrize("responses_dir", ["checkpoints", "./checkpoints", "other/../checkpoints"])
+def test_responses_folder_cannot_be_the_checkpoint_folder(responses_dir: str) -> None:
+    """
+    Arrange: responses folder that names the checkpoint folder.
+    Act: build the study config.
+    Assert: fails.
+    """
+    with pytest.raises(ValueError, match="responses_dir must differ from checkpoint_dir"):
+        StudyConfig(checkpoint_dir=Path("checkpoints"), responses_dir=Path(responses_dir))

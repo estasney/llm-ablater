@@ -35,6 +35,10 @@ llm-ablater eval run.yaml owner/other-model
 
 `export` writes one folder: weights, tokenizer, processor of a vision model, and `README.md` model card. `--export adapter` writes the LoRA adapter only. To publish, run `hf upload` on the folder.
 
+## Stored responses
+
+`study.responses_dir` stores scored responses as JSONL.
+
 ## Credit
 
 Port of [Heretic](https://github.com/p-e-w/heretic) by Philipp Emanuel Weidmann and contributors.
