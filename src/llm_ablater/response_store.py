@@ -74,7 +74,9 @@ class NoResponseStore:
 def build_response_store(config: RunConfig) -> ResponseStore:
     match config.study.responses_dir:
         case Path() as directory:
-            return JsonlResponseStore(directory / config.model_file_name, config.model.id)
+            return JsonlResponseStore(
+                directory / (config.study.responses_file or config.model_file_name), config.model.id
+            )
         case None:
             return NoResponseStore()
         case unknown:

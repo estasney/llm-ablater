@@ -123,9 +123,20 @@ class StudyConfig(BaseModel):
         default=None,
         description="Folder for scored responses, JSONL file per model.",
     )
+    responses_file: Adjustable[str | None] = Field(
+        default=None,
+        description="File name in responses_dir. None uses model name.",
+        examples=["refusals.jsonl"],
+    )
 
     @model_validator(mode="after")
     def require_separate_responses_dir(self) -> Self:
         if self.responses_dir is not None and self.responses_dir.resolve() == self.checkpoint_dir.resolve():
             raise ValueError("responses_dir must differ from checkpoint_dir")
+        return self
+
+    @model_validator(mode="after")
+    def require_plain_responses_file(self) -> Self:
+        if self.responses_file is not None and Path(self.responses_file).name != self.responses_file:
+            raise ValueError("responses_file must be a file name, not a path")
         return self
