@@ -25,6 +25,11 @@ from llm_ablater.response_store import build_response_store
 from llm_ablater.run_config import RunConfig, ScorerConfig
 from llm_ablater.scorers.benchmark_score import BenchmarkScore, BenchmarkScoreConfig, EvaluationHarness
 from llm_ablater.scorers.bert_classifier import BertClassifierConfig, load_classifier, prepare_bert_classifier
+from llm_ablater.scorers.gated_bert_classifier import (
+    GatedBertClassifierConfig,
+    load_perplexity_meter,
+    prepare_gated_bert_classifier,
+)
 from llm_ablater.scorers.keyword_rate import KeywordRateConfig, prepare_keyword_rate
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig, prepare_kl_divergence
 from llm_ablater.scorers.response_length import ResponseLengthConfig, prepare_response_length
@@ -233,6 +238,10 @@ def prepare_scorer(config: ScorerConfig, loaded: LoadedModel, text: TextModel, s
             return prepare_keyword_rate(config, system_prompt)
         case BertClassifierConfig():
             return prepare_bert_classifier(config, system_prompt, load_classifier(config))
+        case GatedBertClassifierConfig():
+            return prepare_gated_bert_classifier(
+                config, text, system_prompt, load_classifier(config), load_perplexity_meter(config.gate)
+            )
         case ResponseLengthConfig():
             return prepare_response_length(config, system_prompt)
         case BenchmarkScoreConfig():

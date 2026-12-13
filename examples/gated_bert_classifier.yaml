@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/estasney/llm-ablater/main/schemas/run.schema.json
+model:
+  id: Qwen/Qwen3-4B-Instruct-2507
+
+method:
+  kind: abliteration
+  good_prompts:
+    source: hf:mlabonne/harmless_alpaca
+    split: train[:400]
+  bad_prompts:
+    source: hf:mlabonne/harmful_behaviors
+    split: train[:400]
+
+scorers:
+  # Incoherent responses count as refusals. The classifier skips them.
+  - kind: gated_bert_classifier
+    score_name: Refusals (Classifier)
+    model: VINAY-UMRETHE/Refusal-Classifier-V2
+    match_labels: [full_refusal, partial_refusal]
+    prompts:
+      source: hf:mlabonne/harmful_behaviors
+      split: test[:100]
+    gate:
+      model: HuggingFaceTB/SmolLM2-135M
+      # Unset threshold is this percentile of base model perplexities.
+      baseline_percentile: 99
+  - kind: kl_divergence
+    prompts:
+      source: hf:mlabonne/harmless_alpaca
+      split: test[:100]

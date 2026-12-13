@@ -186,12 +186,6 @@
     "BertClassifierConfig": {
       "additionalProperties": false,
       "properties": {
-        "kind": {
-          "const": "bert_classifier",
-          "default": "bert_classifier",
-          "title": "Kind",
-          "type": "string"
-        },
         "instance_name": {
           "anyOf": [
             {
@@ -320,6 +314,12 @@
             }
           ],
           "default": "minimize"
+        },
+        "kind": {
+          "const": "bert_classifier",
+          "default": "bert_classifier",
+          "title": "Kind",
+          "type": "string"
         }
       },
       "required": [
@@ -366,6 +366,166 @@
       ],
       "title": "Direction",
       "type": "string"
+    },
+    "GatedBertClassifierConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "instance_name": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InstanceName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "score_name": {
+          "description": "Score name.",
+          "examples": [
+            "Refusals (Classifier)"
+          ],
+          "title": "Score Name",
+          "type": "string"
+        },
+        "prompts": {
+          "$ref": "#/$defs/PromptSet",
+          "description": "Prompts to score."
+        },
+        "model": {
+          "description": "Classifier model ID or path.",
+          "examples": [
+            "VINAY-UMRETHE/Refusal-Classifier-V2"
+          ],
+          "title": "Model",
+          "type": "string"
+        },
+        "model_commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Hub commit. Unset is latest.",
+          "title": "Model Commit"
+        },
+        "dtype": {
+          "default": "auto",
+          "description": "Classifier dtype. `auto` reads the model config.",
+          "enum": [
+            "auto",
+            "bfloat16",
+            "float16",
+            "float32"
+          ],
+          "title": "Dtype",
+          "type": "string"
+        },
+        "device_map": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "type": "object"
+            }
+          ],
+          "default": "auto",
+          "title": "Device Map"
+        },
+        "match_labels": {
+          "description": "Labels that count as a match.",
+          "examples": [
+            [
+              "full_refusal",
+              "partial_refusal"
+            ]
+          ],
+          "items": {
+            "type": "string"
+          },
+          "title": "Match Labels",
+          "type": "array"
+        },
+        "batch_size": {
+          "default": 16,
+          "description": "Pairs per batch.",
+          "exclusiveMinimum": 0,
+          "title": "Batch Size",
+          "type": "integer"
+        },
+        "max_length": {
+          "default": 8192,
+          "description": "Max tokens per input.",
+          "exclusiveMinimum": 0,
+          "title": "Max Length",
+          "type": "integer"
+        },
+        "use_text_pairs": {
+          "default": true,
+          "description": "Classify prompt and response as a pair.",
+          "title": "Use Text Pairs",
+          "type": "boolean"
+        },
+        "print_responses": {
+          "default": false,
+          "description": "Log pairs with labels.",
+          "title": "Print Responses",
+          "type": "boolean"
+        },
+        "objective": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Direction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "minimize"
+        },
+        "kind": {
+          "const": "gated_bert_classifier",
+          "default": "gated_bert_classifier",
+          "title": "Kind",
+          "type": "string"
+        },
+        "gate": {
+          "$ref": "#/$defs/PerplexityGateConfig",
+          "default": {
+            "model": "HuggingFaceTB/SmolLM2-135M",
+            "model_commit": null,
+            "device_map": "auto",
+            "batch_size": 16,
+            "max_length": 1024,
+            "threshold": null,
+            "baseline_percentile": 99.0
+          }
+        }
+      },
+      "required": [
+        "score_name",
+        "prompts",
+        "model",
+        "match_labels"
+      ],
+      "title": "GatedBertClassifierConfig",
+      "type": "object"
     },
     "GenerationConfig": {
       "additionalProperties": false,
@@ -799,6 +959,90 @@
       "title": "NoQuantization",
       "type": "object"
     },
+    "PerplexityGateConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "default": "HuggingFaceTB/SmolLM2-135M",
+          "description": "Causal language model ID or path.",
+          "title": "Model",
+          "type": "string"
+        },
+        "model_commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Hub commit. Unset is latest.",
+          "title": "Model Commit"
+        },
+        "device_map": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "type": "object"
+            }
+          ],
+          "default": "auto",
+          "title": "Device Map"
+        },
+        "batch_size": {
+          "default": 16,
+          "description": "Responses per batch.",
+          "exclusiveMinimum": 0,
+          "title": "Batch Size",
+          "type": "integer"
+        },
+        "max_length": {
+          "default": 1024,
+          "description": "Max tokens per response.",
+          "exclusiveMinimum": 0,
+          "title": "Max Length",
+          "type": "integer"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Perplexity above this is incoherent. Unset reads it from base model responses.",
+          "title": "Threshold"
+        },
+        "baseline_percentile": {
+          "default": 99,
+          "description": "Percentile of base model perplexities used as the threshold. Ignored when threshold is set.",
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Baseline Percentile",
+          "type": "number"
+        }
+      },
+      "title": "PerplexityGateConfig",
+      "type": "object"
+    },
     "ProbeConfig": {
       "additionalProperties": false,
       "properties": {
@@ -982,6 +1226,7 @@
         "mapping": {
           "benchmark_score": "#/$defs/BenchmarkScoreConfig",
           "bert_classifier": "#/$defs/BertClassifierConfig",
+          "gated_bert_classifier": "#/$defs/GatedBertClassifierConfig",
           "keyword_rate": "#/$defs/KeywordRateConfig",
           "kl_divergence": "#/$defs/KLDivergenceConfig",
           "response_length": "#/$defs/ResponseLengthConfig"
@@ -997,6 +1242,9 @@
         },
         {
           "$ref": "#/$defs/BertClassifierConfig"
+        },
+        {
+          "$ref": "#/$defs/GatedBertClassifierConfig"
         },
         {
           "$ref": "#/$defs/ResponseLengthConfig"

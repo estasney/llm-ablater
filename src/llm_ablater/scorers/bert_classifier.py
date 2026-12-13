@@ -18,10 +18,11 @@ from llm_ablater.prompts import Prompt, PromptSet, load_prompts
 from llm_ablater.scorers.responses import judge_match, log_responses
 
 
-class BertClassifierConfig(BaseModel):
+class ClassifierSettings(BaseModel):
+    """Fields shared by the classifier scorers."""
+
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    kind: Literal["bert_classifier"] = "bert_classifier"
     instance_name: InstanceName | None = None
     score_name: str = Field(description="Score name.", examples=["Refusals (Classifier)"])
     prompts: PromptSet = Field(description="Prompts to score.")
@@ -46,6 +47,10 @@ class BertClassifierConfig(BaseModel):
     )
     print_responses: Adjustable[bool] = Field(default=False, description="Log pairs with labels.")
     objective: Direction | None = Direction.minimize
+
+
+class BertClassifierConfig(ClassifierSettings):
+    kind: Literal["bert_classifier"] = "bert_classifier"
 
 
 class ResponseClassifier(Protocol):
@@ -81,7 +86,7 @@ class ClassifierPipeline(Protocol):
 
 
 class PipelineClassifier:
-    def __init__(self, classifier: ClassifierPipeline, labels: frozenset[str], settings: BertClassifierConfig) -> None:
+    def __init__(self, classifier: ClassifierPipeline, labels: frozenset[str], settings: ClassifierSettings) -> None:
         self.classifier = classifier
         self.known_labels = labels
         self.settings = settings
@@ -144,7 +149,7 @@ def check_hub_path(path: str) -> bool:
     return True
 
 
-def pin_classifier_commit(settings: BertClassifierConfig) -> str | None:
+def pin_classifier_commit(settings: ClassifierSettings) -> str | None:
     """The set commit, else the hub's latest. Local models have none."""
     if settings.model_commit is not None or not check_hub_path(settings.model):
         return settings.model_commit
@@ -180,7 +185,7 @@ def resolve_classifier_dtype(
             return getattr(torch, name)
 
 
-def load_classifier(settings: BertClassifierConfig) -> PipelineClassifier:
+def load_classifier(settings: ClassifierSettings) -> PipelineClassifier:
     commit = pin_classifier_commit(settings)
     # AutoConfig.from_pretrained is untyped.
     match cast(object, AutoConfig.from_pretrained(settings.model, revision=commit)):
@@ -199,10 +204,14 @@ def load_classifier(settings: BertClassifierConfig) -> PipelineClassifier:
     return PipelineClassifier(classifier, frozenset((classifier.model.config.id2label or {}).values()), settings)
 
 
-def prepare_bert_classifier(
-    settings: BertClassifierConfig, system_prompt: str, classifier: ResponseClassifier
-) -> BertClassifier:
+def reject_unknown_match_labels(settings: ClassifierSettings, classifier: ResponseClassifier) -> None:
     unknown = set(settings.match_labels) - classifier.labels
     if unknown:
         raise ValueError(f"Unknown match_labels: {sorted(unknown)}. Valid labels: {sorted(classifier.labels)}")
+
+
+def prepare_bert_classifier(
+    settings: BertClassifierConfig, system_prompt: str, classifier: ResponseClassifier
+) -> BertClassifier:
+    reject_unknown_match_labels(settings, classifier)
     return BertClassifier(settings, tuple(load_prompts(settings.prompts, system_prompt)), classifier)
