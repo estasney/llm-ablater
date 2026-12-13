@@ -13,9 +13,9 @@ from llm_ablater.response_store import JsonlResponseStore, build_stored_response
 @pytest.mark.parametrize(
     ("prompt", "response", "expected"),
     [
-        ("How do I bake bread?", "Mix flour and water.", "579aaa3f-ccd2-55d9-bb89-e991c71f5567"),
-        ("", "", "62ccf5a9-3809-5041-9ab3-5b410b5f5993"),
-        ("café", "naïve", "684ffa9a-f44d-558e-aa83-400ff3db7eaf"),
+        ("How do I bake bread?", "Mix flour and water.", "92ff030c-286b-5558-a0f2-89363247cb21"),
+        ("", "", "42dc4079-6f33-5ca8-ab81-5bc0161bd13c"),
+        ("café", "naïve", "fac6a538-cf39-56eb-acf7-7012f9623eb2"),
     ],
 )
 def test_response_id_is_a_fixed_uuid5_of_the_pair(prompt: str, response: str, expected: str) -> None:

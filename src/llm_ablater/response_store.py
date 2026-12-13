@@ -1,16 +1,18 @@
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Protocol, assert_never
-from uuid import UUID, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from pydantic import BaseModel, ConfigDict
 
 from llm_ablater.evaluation import ScorerResult
 from llm_ablater.run_config import RunConfig
 
+CONTENT_ID_NAMESPACE = uuid5(NAMESPACE_URL, "https://github.com/estasney/llm-ablater")
+
 
 def compute_content_id(prompt: str, response: str) -> UUID:
-    return uuid5(UUID("f6b3c791-3c82-4dd2-ab0d-47cc30f3fb8b"), f"{len(prompt.encode())}:{prompt}{response}")
+    return uuid5(CONTENT_ID_NAMESPACE, f"{len(prompt.encode())}:{prompt}{response}")
 
 
 class StoredResponse(BaseModel):
