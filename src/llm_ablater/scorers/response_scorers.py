@@ -13,17 +13,13 @@ from llm_ablater.scorers.responses import judge_match, log_responses
 
 @dataclass(frozen=True)
 class ResponseScore:
-    """None label means no label."""
-
     label: str | None
     details: tuple[Detail, ...] = ()
 
 
 class ResponseScorer(Protocol):
     @property
-    def labels(self) -> frozenset[str]:
-        """Every label it can give."""
-        ...
+    def labels(self) -> frozenset[str]: ...
 
     def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> Sequence[ResponseScore]:
         """One per response."""

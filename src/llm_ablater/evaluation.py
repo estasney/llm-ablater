@@ -41,8 +41,6 @@ class Score:
 
 @dataclass(frozen=True)
 class Detail:
-    """Extra field a response scorer shows with its label."""
-
     name: str
     value: float | str
 

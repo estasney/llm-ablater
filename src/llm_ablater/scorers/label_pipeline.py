@@ -43,8 +43,6 @@ class LabelPipelineConfig(BaseModel):
 
 
 class LabelPipeline:
-    """A scorer, and a response scorer made of its steps."""
-
     def __init__(
         self, settings: LabelPipelineConfig, prompts: tuple[Prompt, ...], steps: Sequence[ResponseScorer]
     ) -> None:

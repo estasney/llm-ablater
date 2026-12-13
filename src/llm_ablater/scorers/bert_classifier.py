@@ -23,8 +23,6 @@ from llm_ablater.scorers.response_scorers import (
 
 
 class BertResponseScorerConfig(BaseModel):
-    """Classifier fields. Used alone as a pipeline step."""
-
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     kind: Literal["bert_classifier"] = "bert_classifier"

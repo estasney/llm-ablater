@@ -333,7 +333,6 @@
     },
     "BertResponseScorerConfig": {
       "additionalProperties": false,
-      "description": "Classifier fields. Used alone as a pipeline step.",
       "properties": {
         "kind": {
           "const": "bert_classifier",
@@ -1113,7 +1112,6 @@
     },
     "PerplexityResponseScorerConfig": {
       "additionalProperties": false,
-      "description": "Perplexity fields. Used alone as a pipeline step.",
       "properties": {
         "kind": {
           "const": "perplexity",

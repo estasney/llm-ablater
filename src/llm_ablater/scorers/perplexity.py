@@ -20,8 +20,6 @@ from llm_ablater.scorers.response_scorers import ResponseScore, score_labels
 
 
 class PerplexityResponseScorerConfig(BaseModel):
-    """Perplexity fields. Used alone as a pipeline step."""
-
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     kind: Literal["perplexity"] = "perplexity"
@@ -134,8 +132,6 @@ def load_perplexity_meter(settings: PerplexityResponseScorerConfig) -> CausalPer
 
 @dataclass(frozen=True)
 class BaselineFit:
-    """Threshold read from base model perplexities, with what it was read from."""
-
     threshold: float
     percentile: float
     count: int
@@ -198,8 +194,6 @@ def prepare_perplexity_response_scorer(
 
 
 class Perplexity:
-    """Share of responses with the label."""
-
     def __init__(
         self, settings: PerplexityConfig, prompts: tuple[Prompt, ...], response_scorer: PerplexityResponseScorer
     ) -> None:
