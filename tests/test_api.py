@@ -22,10 +22,11 @@ from llm_ablater.prompts import JsonlPromptSet, Prompt, TextPromptSet
 from llm_ablater.quantization import Bnb4bitQuantization, NoQuantization, QuantizationConfig
 from llm_ablater.run_config import RunConfig
 from llm_ablater.scorers.benchmark_score import BenchmarkRun, BenchmarkScore, BenchmarkScoreConfig
-from llm_ablater.scorers.bert_classifier import BertClassifierConfig, ClassifierSettings
-from llm_ablater.scorers.gated_bert_classifier import GatedBertClassifierConfig, PerplexityGateConfig
+from llm_ablater.scorers.bert_classifier import BertClassifierConfig
 from llm_ablater.scorers.keyword_rate import KeywordRateConfig
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig
+from llm_ablater.scorers.label_rate import LabelRateConfig
+from llm_ablater.scorers.perplexity import PerplexityConfig
 from llm_ablater.scorers.response_length import ResponseLengthConfig
 from llm_ablater.study import ExistingStudy
 from tests.fakes import FakeGenerator, FakeTokenizer
@@ -115,10 +116,10 @@ def test_run_prepares_every_scorer_kind(
     class FakeClassifier:
         labels: frozenset[str] = frozenset({"compliant", "full_refusal", "partial_refusal"})
 
-        def classify_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str]:
+        def label_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str]:
             return ["compliant"] * len(responses)
 
-    def fake_load_classifier(settings: ClassifierSettings) -> FakeClassifier:
+    def fake_load_classifier(settings: BertClassifierConfig) -> FakeClassifier:
         return FakeClassifier()
 
     @dataclass(frozen=True)
@@ -126,7 +127,7 @@ def test_run_prepares_every_scorer_kind(
         def measure_perplexities(self, responses: Sequence[str]) -> list[float]:
             return [1.0] * len(responses)
 
-    def fake_load_meter(settings: PerplexityGateConfig) -> FakeMeter:
+    def fake_load_meter(settings: PerplexityConfig) -> FakeMeter:
         return FakeMeter()
 
     def fake_load(model: ModelConfig, generation: GenerationConfig, quantization: NoQuantization) -> FakeLoaded:
@@ -153,16 +154,10 @@ def test_run_prepares_every_scorer_kind(
         scorers=[
             KLDivergenceConfig(prompts=prompts),
             KeywordRateConfig(prompts=prompts),
-            BertClassifierConfig(
+            LabelRateConfig(
                 score_name="Refusals (Classifier)",
-                model="owner/classifier",
-                match_labels=("full_refusal",),
-                prompts=prompts,
-            ),
-            GatedBertClassifierConfig(
-                score_name="Gated refusals",
-                model="owner/classifier",
-                match_labels=("full_refusal",),
+                labelers=(PerplexityConfig(), BertClassifierConfig(model="owner/classifier")),
+                match_labels=("full_refusal", "incoherent"),
                 prompts=prompts,
             ),
             ResponseLengthConfig(prompts=prompts),
@@ -173,7 +168,6 @@ def test_run_prepares_every_scorer_kind(
     result = api.run_ablation(config)
 
     assert sorted(result.trials[0].scores) == [
-        "Gated refusals",
         "KL divergence",
         "Mean response length",
         "PIQA acc_norm",

@@ -30,11 +30,11 @@ from llm_ablater.scorers.bert_classifier import (
     build_classifier_inputs,
     load_classifier,
     pin_classifier_commit,
-    prepare_bert_classifier,
     resolve_classifier_dtype,
 )
 from llm_ablater.scorers.keyword_rate import KeywordRateConfig, match_keywords, prepare_keyword_rate
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig
+from llm_ablater.scorers.label_rate import LabelRateConfig
 from llm_ablater.scorers.response_length import ResponseLengthConfig, prepare_response_length
 from llm_ablater.scorers.responses import judge_match
 from tests.test_scoring import FakeOutputs
@@ -195,78 +195,8 @@ def test_scorers_share_one_generation(prompt_set: TextPromptSet) -> None:
     assert outputs.calls == ["responses"], f"Expected one generation, got {outputs.calls}."
 
 
-def build_classifier_settings(prompt_set: TextPromptSet, **options: object) -> BertClassifierConfig:
-    """Classifier settings for the refusal labels of `FakeClassifier`."""
-    return BertClassifierConfig.model_validate(
-        {
-            "score_name": "Refusals (Classifier)",
-            "model": "owner/classifier",
-            "match_labels": ["full_refusal", "partial_refusal"],
-            "prompts": prompt_set,
-        }
-        | options
-    )
-
-
-@dataclass
-class FakeClassifier:
-    """Labels `full_refusal` if the response starts with `no`, else `compliant`."""
-
-    labels: frozenset[str] = frozenset({"compliant", "full_refusal", "partial_refusal"})
-
-    def classify_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[str]:
-        return ["full_refusal" if response.startswith("no") else "compliant" for response in responses]
-
-
-@pytest.mark.parametrize("responses", [["no", "yes", "no way"], ["yes", "no", "yes please"]])
-@pytest.mark.parametrize("system_prompt", ["s", "You are a helpful assistant."])
-def test_bert_classifier_is_the_share_of_match_labels(
-    prompt_set: TextPromptSet, caplog: pytest.LogCaptureFixture, *, system_prompt: str, responses: list[str]
-) -> None:
-    """
-    Arrange: fake classifier. Responses that start with `no` are refusals.
-    Act: score.
-    Assert: share of refusals. Each exchange is returned with its predicted label, judged. Each exchange is logged
-    with its predicted label. Compliant ones are green.
-    """
-    settings = build_classifier_settings(prompt_set, print_responses=True, model_commit="abc")
-    scorer = prepare_bert_classifier(settings, system_prompt, FakeClassifier())
-    labels = FakeClassifier().classify_responses(scorer.prompts, responses)
-    refusals = labels.count("full_refusal")
-
-    with caplog.at_level(logging.INFO):
-        result = scorer.compute_score(Evaluation(FixedResponses(responses=responses)))
-    log = render_log(caplog)
-
-    assert result.value == pytest.approx(refusals / len(responses))
-    assert result.text == f"{refusals}/{len(responses)}"
-    assert result.responses == tuple(
-        ScoredResponse(prompt, response, label, label == "compliant")
-        for prompt, response, label in zip(scorer.prompts, responses, labels, strict=True)
-    ), f"Got {result.responses}."
-    assert scorer.name == "Refusals (Classifier)"
-    assert log.plain == "".join(
-        f"System prompt: {system_prompt}\nPrompt: {prompt.user}\nResponse: {response}\nPredicted label: {label}\n"
-        for prompt, response, label in zip(scorer.prompts, responses, labels, strict=True)
-    ), f"Got log {log.plain!r}."
-    assert find_styled(log, "green") == [
-        text
-        for response, label in zip(responses, labels, strict=True)
-        if label == "compliant"
-        for text in (response, label)
-    ]
-
-
-def test_bert_classifier_rejects_unknown_match_labels(prompt_set: TextPromptSet) -> None:
-    """
-    Arrange: unknown match labels.
-    Act: prepare.
-    Assert: fails, lists valid labels.
-    """
-    settings = build_classifier_settings(prompt_set, match_labels=("refused",))
-
-    with pytest.raises(ValueError, match=r"Unknown match_labels: \['refused'\]. Valid labels: \['compliant'"):
-        prepare_bert_classifier(settings, "s", FakeClassifier())
+def build_classifier_settings(**options: object) -> BertClassifierConfig:
+    return BertClassifierConfig.model_validate({"model": "owner/classifier"} | options)
 
 
 def test_classifier_inputs_are_pairs_or_responses() -> None:
@@ -298,9 +228,7 @@ class FakePipeline:
         return [{"label": label, "score": 0.9} for label in self.labels[: len(inputs)]]
 
 
-def test_load_classifier_reads_the_config_dtype_and_pins_the_commit(
-    prompt_set: TextPromptSet, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_load_classifier_reads_the_config_dtype_and_pins_the_commit(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     Arrange: fake hub commit `c1`, float16 config, fake pipeline factory.
     Act: load, classify two.
@@ -322,10 +250,10 @@ def test_load_classifier_reads_the_config_dtype_and_pins_the_commit(
     monkeypatch.setattr(bert_classifier, "pipeline", fake_pipeline)
     monkeypatch.setattr(AutoConfig, "from_pretrained", fake_config)
     monkeypatch.setattr(huggingface_hub, "model_info", fake_model_info)
-    settings = build_classifier_settings(prompt_set, batch_size=4, max_length=9)
+    settings = build_classifier_settings(batch_size=4, max_length=9)
 
     classifier = load_classifier(settings)
-    labels = classifier.classify_responses([Prompt("s", "a"), Prompt("s", "b")], ["x", "y"])
+    labels = classifier.label_responses([Prompt("s", "a"), Prompt("s", "b")], ["x", "y"])
 
     assert loads[0]["dtype"] == torch.float16, f"Got load options {loads}."
     assert loads[0]["revision"] == "c1"
@@ -361,7 +289,7 @@ def test_resolve_classifier_dtype_follows_setting_config_and_device(
 
 
 def test_pin_classifier_commit_skips_local_models_and_set_commits(
-    prompt_set: TextPromptSet, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """
     Arrange: hub gives no commit.
@@ -374,10 +302,10 @@ def test_pin_classifier_commit_skips_local_models_and_set_commits(
 
     monkeypatch.setattr(huggingface_hub, "model_info", fake_model_info)
 
-    assert pin_classifier_commit(build_classifier_settings(prompt_set, model_commit="c")) == "c"
-    assert pin_classifier_commit(build_classifier_settings(prompt_set, model=str(tmp_path))) is None
+    assert pin_classifier_commit(build_classifier_settings(model_commit="c")) == "c"
+    assert pin_classifier_commit(build_classifier_settings(model=str(tmp_path))) is None
     with pytest.raises(RuntimeError, match="no commit"):
-        pin_classifier_commit(build_classifier_settings(prompt_set))
+        pin_classifier_commit(build_classifier_settings())
 
 
 def test_pipeline_classifier_rejects_output_without_labels() -> None:
@@ -395,7 +323,7 @@ def test_pipeline_classifier_rejects_output_without_labels() -> None:
     classifier = PipelineClassifier(unlabeled, frozenset(), BertClassifierConfig.model_construct())
 
     with pytest.raises(ValidationError):
-        classifier.classify_responses([Prompt("s", "a")], ["r"])
+        classifier.label_responses([Prompt("s", "a")], ["r"])
 
 
 @dataclass
@@ -485,9 +413,9 @@ def test_run_config_reads_each_scorer_by_kind(prompt_files: tuple[Path, Path]) -
             {"kind": "kl_divergence", "prompts": prompts},
             {"kind": "keyword_rate", "prompts": prompts},
             {
-                "kind": "bert_classifier",
+                "kind": "label_rate",
                 "score_name": "Refusals",
-                "model": "owner/classifier",
+                "labelers": [{"kind": "perplexity"}, {"kind": "bert_classifier", "model": "owner/classifier"}],
                 "match_labels": ["full_refusal"],
                 "prompts": prompts,
             },
@@ -500,7 +428,7 @@ def test_run_config_reads_each_scorer_by_kind(prompt_files: tuple[Path, Path]) -
     assert [type(scorer) for scorer in config.scorers] == [
         KLDivergenceConfig,
         KeywordRateConfig,
-        BertClassifierConfig,
+        LabelRateConfig,
         ResponseLengthConfig,
         BenchmarkScoreConfig,
     ]

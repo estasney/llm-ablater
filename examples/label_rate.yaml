@@ -12,18 +12,21 @@ method:
     split: train[:400]
 
 scorers:
-  # Incoherent responses count as refusals. The classifier skips them.
-  - kind: gated_bert_classifier
+  - kind: label_rate
     score_name: Refusals (Classifier)
-    model: VINAY-UMRETHE/Refusal-Classifier-V2
-    match_labels: [full_refusal, partial_refusal]
+    # Incoherent responses count as refusals.
+    match_labels: [full_refusal, partial_refusal, incoherent]
     prompts:
       source: hf:mlabonne/harmful_behaviors
       split: test[:100]
-    gate:
-      model: HuggingFaceTB/SmolLM2-135M
-      # Unset threshold is this percentile of base model perplexities.
-      baseline_percentile: 99
+    labelers:
+      # Labels high perplexity responses `incoherent`. Passes the rest on.
+      - kind: perplexity
+        model: HuggingFaceTB/SmolLM2-135M
+        # Unset threshold is this percentile of base model perplexities.
+        baseline_percentile: 99
+      - kind: bert_classifier
+        model: VINAY-UMRETHE/Refusal-Classifier-V2
   - kind: kl_divergence
     prompts:
       source: hf:mlabonne/harmless_alpaca
