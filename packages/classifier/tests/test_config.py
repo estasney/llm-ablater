@@ -54,3 +54,46 @@ def test_labels_need_two_unique_names(labels: list[str]) -> None:
                 "output_dir": "out",
             }
         )
+
+
+def test_class_weight_defaults_to_none_and_takes_a_map() -> None:
+    """
+    Arrange: configs with no class weight and with a map.
+    Act: parse.
+    Assert: default `none`. Map keeps its numbers.
+    """
+    base = {
+        "labels": ["compliant", "refusal"],
+        "train": {"source": "data/train.jsonl"},
+        "eval": {"source": "data/eval.jsonl"},
+        "output_dir": "out",
+    }
+
+    default = TrainConfig.model_validate(base)
+    mapped = TrainConfig.model_validate(base | {"class_weight": {"refusal": 6.0}})
+
+    assert default.class_weight == "none", f"Got {default.class_weight!r}."
+    assert mapped.class_weight == {"refusal": 6.0}, f"Got {mapped.class_weight!r}."
+
+
+@pytest.mark.parametrize(
+    ("class_weight", "message"),
+    [({"refusl": 6.0}, "refusl"), ({"refusal": 0.0}, "greater than 0"), ("heavy", "class_weight")],
+    ids=["unknown label", "zero weight", "unknown name"],
+)
+def test_bad_class_weight_is_rejected(class_weight: object, message: str) -> None:
+    """
+    Arrange: map with an unknown label, a zero weight, and an unknown setting name.
+    Act: parse.
+    Assert: `ValidationError` that names the problem.
+    """
+    with pytest.raises(ValidationError, match=message):
+        TrainConfig.model_validate(
+            {
+                "labels": ["compliant", "refusal"],
+                "train": {"source": "data/train.jsonl"},
+                "eval": {"source": "data/eval.jsonl"},
+                "output_dir": "out",
+                "class_weight": class_weight,
+            }
+        )

@@ -1,7 +1,7 @@
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveFloat, PositiveInt, model_validator
 
 
 class ModelConfig(BaseModel):
@@ -42,6 +42,8 @@ class JsonlPairSet(BaseModel):
 
 type PairSet = HubPairSet | JsonlPairSet
 
+type ClassWeight = Literal["none", "balanced", "sqrt_balanced"] | dict[str, PositiveFloat]
+
 
 class TrainConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -53,6 +55,10 @@ class TrainConfig(BaseModel):
     )
     train: PairSet
     eval: PairSet
+    class_weight: ClassWeight = Field(
+        default="none",
+        description="Loss weight per label. `balanced` is rows / (labels * label rows). `sqrt_balanced` is its square root. A map of label name to weight sets each label by hand. Unlisted labels get 1.",
+    )
     trainer_kwargs: dict[str, JsonValue] = Field(
         default_factory=dict,
         description="Passed to transformers.TrainingArguments. Defaults: bf16 on if GPU supports it, metric_for_best_model f1.",
@@ -63,4 +69,15 @@ class TrainConfig(BaseModel):
     def require_unique_labels(self) -> Self:
         if len(set(self.labels)) != len(self.labels):
             raise ValueError("labels must be unique")
+        return self
+
+    @model_validator(mode="after")
+    def require_known_weight_labels(self) -> Self:
+        match self.class_weight:
+            case dict() as weights:
+                unknown = sorted(set(weights) - set(self.labels))
+                if unknown:
+                    raise ValueError(f"class_weight names labels that are not in labels: {', '.join(unknown)}")
+            case _:
+                pass
         return self
