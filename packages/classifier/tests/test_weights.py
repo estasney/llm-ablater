@@ -20,7 +20,7 @@ def test_balanced_weights_follow_sklearn() -> None:
     """
     Arrange: 6 rows of label 0, 2 rows of label 1.
     Act: compute `balanced` weights.
-    Assert: rows / (labels * label rows), like scikit-learn `balanced`.
+    Assert: rows / (labels * label rows).
     """
     weights = compute_class_weights("balanced", [0] * 6 + [1] * 2, ["common", "rare"])
 
@@ -41,9 +41,9 @@ def test_sqrt_balanced_is_the_square_root_of_balanced() -> None:
 
 def test_map_sets_weights_by_label_name_and_defaults_to_one() -> None:
     """
-    Arrange: map that names one of three labels, listed out of id order.
+    Arrange: map names one of three labels.
     Act: compute weights.
-    Assert: listed label gets its weight. Others get 1. Result follows label id order.
+    Assert: named label gets its weight. Others get 1.
     """
     weights = compute_class_weights({"rare": 6.0}, [0, 1, 2], ["common", "rare", "other"])
 

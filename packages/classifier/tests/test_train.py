@@ -167,9 +167,9 @@ def test_no_class_weights_keeps_the_default_loss() -> None:
 
 def test_weighted_loss_is_a_weighted_mean() -> None:
     """
-    Arrange: two rows with equal wrong logits, one per label. Label 1 weighs 5.
+    Arrange: two rows, one per label. Label 1 weighs 5.
     Act: weighted loss.
-    Assert: equals each row loss times its weight, divided by the weight sum, like scikit-learn.
+    Assert: row losses times weights, over the weight sum.
     """
     loss = build_loss([1.0, 5.0])
     assert loss is not None, "Expected a loss."
@@ -185,9 +185,9 @@ def test_weighted_loss_is_a_weighted_mean() -> None:
 
 def test_weighted_loss_pulls_toward_the_heavy_label() -> None:
     """
-    Arrange: one right row for label 0, one wrong row for label 1. Label 1 weighs 5.
+    Arrange: one row right, one row wrong. Wrong row has weight 5.
     Act: weighted and plain loss.
-    Assert: weighted loss is larger, since the wrong row counts for more.
+    Assert: weighted loss is larger.
     """
     loss = build_loss([1.0, 5.0])
     assert loss is not None, "Expected a loss."
