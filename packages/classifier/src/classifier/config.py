@@ -57,7 +57,7 @@ class TrainConfig(BaseModel):
     eval: PairSet
     class_weight: ClassWeight = Field(
         default="none",
-        description="Loss weight per label. `balanced` is rows / (labels * label rows). `sqrt_balanced` is its square root. A map of label name to weight sets each label by hand. Unlisted labels get 1.",
+        description="Loss weight per label. Map of label name to weight, unlisted labels get 1.",
     )
     trainer_kwargs: dict[str, JsonValue] = Field(
         default_factory=dict,
