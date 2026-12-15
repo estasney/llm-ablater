@@ -1,7 +1,7 @@
 """Fine-tune a sequence classifier on labeled pairs with the transformers Trainer."""
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import cast
 
@@ -20,9 +20,11 @@ from transformers import (
     Trainer,
     TrainingArguments,
 )
+from transformers.modeling_outputs import SequenceClassifierOutput
 
 from classifier.config import TrainConfig
 from classifier.data import load_pairs
+from classifier.weights import compute_class_weights
 
 
 def compute_metrics(prediction: EvalPrediction) -> dict[str, float]:
@@ -41,6 +43,23 @@ def compute_metrics(prediction: EvalPrediction) -> dict[str, float]:
         "accuracy": float(accuracy(expected, predicted)),
         "f1": float(f1(expected, predicted, average="macro")),
     }
+
+
+def build_loss(class_weights: Sequence[float] | None) -> Callable[..., torch.Tensor] | None:
+    if class_weights is None:
+        return None
+    weights = torch.tensor(class_weights, dtype=torch.float)
+
+    def weighted_cross_entropy(
+        outputs: SequenceClassifierOutput, labels: torch.Tensor, num_items_in_batch: torch.Tensor | int | None = None
+    ) -> torch.Tensor:
+        match outputs.logits:
+            case torch.Tensor() as logits:
+                return torch.nn.functional.cross_entropy(logits, labels, weight=weights.to(logits.device))
+            case _:
+                raise TypeError("expected the model outputs to hold logits")
+
+    return weighted_cross_entropy
 
 
 def build_training_arguments(config: TrainConfig) -> TrainingArguments:
@@ -104,7 +123,9 @@ def train_classifier(config: TrainConfig) -> Path:
     train_dataset = tokenize_pairs(train_pairs, tokenizer, config.model.max_length)
     eval_dataset = tokenize_pairs(eval_pairs, tokenizer, config.model.max_length)
     logger.info("Training on %d pairs, evaluating on %d pairs", len(train_dataset), len(eval_dataset))
+    class_weights = compute_class_weights(config.class_weight, cast(list[int], train_pairs["label"]), config.labels)
     trainer = Trainer(
+        compute_loss_func=build_loss(class_weights),
         model=model,
         args=build_training_arguments(config),
         train_dataset=train_dataset,

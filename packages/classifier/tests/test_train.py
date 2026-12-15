@@ -4,13 +4,15 @@ from pathlib import Path
 import datasets
 import numpy as np
 import pytest
+import torch
 from classifier.config import JsonlPairSet, TrainConfig
-from classifier.train import build_training_arguments, compute_metrics, tokenize_pairs, train_classifier
+from classifier.train import build_loss, build_training_arguments, compute_metrics, tokenize_pairs, train_classifier
 from tokenizers import Tokenizer
 from tokenizers.models import WordLevel
 from tokenizers.pre_tokenizers import Whitespace
 from tokenizers.processors import TemplateProcessing
 from transformers import AutoModelForSequenceClassification, AutoTokenizer, EvalPrediction, PreTrainedTokenizerFast
+from transformers.modeling_outputs import SequenceClassifierOutput
 
 
 def test_metrics_are_accuracy_and_macro_f1() -> None:
@@ -152,3 +154,60 @@ def test_loaded_objects_must_be_a_tokenizer_and_a_model(
 
     with pytest.raises(TypeError, match=message):
         train_classifier(write_pairs(tmp_path, "refusal"))
+
+
+def test_no_class_weights_keeps_the_default_loss() -> None:
+    """
+    Arrange: no class weights.
+    Act: build the loss.
+    Assert: `None`, so Trainer uses its own loss.
+    """
+    assert build_loss(None) is None, "Expected no custom loss."
+
+
+def test_weighted_loss_is_a_weighted_mean() -> None:
+    """
+    Arrange: two rows, one per label. Label 1 weighs 5.
+    Act: weighted loss.
+    Assert: row losses times weights, over the weight sum.
+    """
+    loss = build_loss([1.0, 5.0])
+    assert loss is not None, "Expected a loss."
+    logits = torch.tensor([[0.0, 2.0], [2.0, 0.0]])
+    labels = torch.tensor([0, 1])
+
+    weighted = loss(SequenceClassifierOutput(logits=logits), labels)
+
+    row_losses = torch.nn.functional.cross_entropy(logits, labels, reduction="none")
+    expected = (row_losses * torch.tensor([1.0, 5.0])).sum() / 6.0
+    assert abs(weighted.item() - expected.item()) < 1e-6, f"Expected {expected.item()}, got {weighted.item()}."
+
+
+def test_weighted_loss_pulls_toward_the_heavy_label() -> None:
+    """
+    Arrange: one row right, one row wrong. Wrong row has weight 5.
+    Act: weighted and plain loss.
+    Assert: weighted loss is larger.
+    """
+    loss = build_loss([1.0, 5.0])
+    assert loss is not None, "Expected a loss."
+    logits = torch.tensor([[3.0, 0.0], [3.0, 0.0]])
+    labels = torch.tensor([0, 1])
+
+    weighted = loss(SequenceClassifierOutput(logits=logits), labels)
+    plain = torch.nn.functional.cross_entropy(logits, labels)
+
+    assert weighted.item() > plain.item(), f"Got weighted {weighted.item()}, plain {plain.item()}."
+
+
+def test_loss_needs_logits() -> None:
+    """
+    Arrange: model output with no logits.
+    Act: weighted loss.
+    Assert: `TypeError`.
+    """
+    loss = build_loss([1.0, 2.0])
+    assert loss is not None, "Expected a loss."
+
+    with pytest.raises(TypeError, match="logits"):
+        loss(SequenceClassifierOutput(), torch.tensor([0]))
