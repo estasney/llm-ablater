@@ -18,7 +18,7 @@ IDE validation: put this line at the top of the config.
 # yaml-language-server: $schema=https://raw.githubusercontent.com/estasney/llm-ablater/main/schemas/run.schema.json
 ```
 
-`llm-ablater schema > schemas/run.schema.json` writes the schema. Run it after a config model changes. A test checks it.
+`llm-ablater schema > schemas/run.schema.json` writes the schema. Run it after a config model changes. A test checks it. `uv run pre-commit install` adds a git hook that regenerates both schema files and fails the commit when they change.
 
 ## Run
 
