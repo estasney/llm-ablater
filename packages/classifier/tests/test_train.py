@@ -165,49 +165,68 @@ def test_no_class_weights_keeps_the_default_loss() -> None:
     assert build_loss(None) is None, "Expected no custom loss."
 
 
-def test_weighted_loss_is_a_weighted_mean() -> None:
+@pytest.mark.parametrize(
+    ("class_weights", "logits", "labels"),
+    [
+        ([1.0, 5.0], [[0.0, 2.0], [2.0, 0.0]], [0, 1]),
+        ([2.0, 1.0, 4.0], [[1.0, 0.0, 0.0], [0.0, 1.0, 2.0], [0.0, 0.0, 3.0]], [0, 2, 1]),
+    ],
+    ids=["two labels", "three labels"],
+)
+def test_weighted_loss_is_a_weighted_mean(
+    class_weights: list[float], logits: list[list[float]], labels: list[int]
+) -> None:
     """
-    Arrange: two rows, one per label. Label 1 weighs 5.
+    Arrange: rows with logits and labels, one weight per label.
     Act: weighted loss.
-    Assert: row losses times weights, over the weight sum.
+    Assert: row losses times row weights, over the sum of row weights.
     """
-    loss = build_loss([1.0, 5.0])
+    loss = build_loss(class_weights)
     assert loss is not None, "Expected a loss."
-    logits = torch.tensor([[0.0, 2.0], [2.0, 0.0]])
-    labels = torch.tensor([0, 1])
+    logit_rows = torch.tensor(logits)
+    label_ids = torch.tensor(labels)
+    row_weights = torch.tensor(class_weights)[label_ids]
 
-    weighted = loss(SequenceClassifierOutput(logits=logits), labels)
+    weighted = loss(SequenceClassifierOutput(logits=logit_rows), label_ids)
 
-    row_losses = torch.nn.functional.cross_entropy(logits, labels, reduction="none")
-    expected = (row_losses * torch.tensor([1.0, 5.0])).sum() / 6.0
-    assert abs(weighted.item() - expected.item()) < 1e-6, f"Expected {expected.item()}, got {weighted.item()}."
+    row_losses = torch.nn.functional.cross_entropy(logit_rows, label_ids, reduction="none")
+    expected = (row_losses * row_weights).sum() / row_weights.sum()
+    assert weighted.item() == pytest.approx(expected.item()), f"Expected {expected.item()}, got {weighted.item()}."
 
 
-def test_weighted_loss_pulls_toward_the_heavy_label() -> None:
+@pytest.mark.parametrize(
+    ("class_weights", "logits", "labels"),
+    [([1.0, 5.0], [[3.0, 0.0], [3.0, 0.0]], [0, 1])],
+    ids=["wrong row has the heavy label"],
+)
+def test_weighted_loss_pulls_toward_the_heavy_label(
+    class_weights: list[float], logits: list[list[float]], labels: list[int]
+) -> None:
     """
-    Arrange: one row right, one row wrong. Wrong row has weight 5.
+    Arrange: one row right, one row wrong. Wrong row has the larger weight.
     Act: weighted and plain loss.
     Assert: weighted loss is larger.
     """
-    loss = build_loss([1.0, 5.0])
+    loss = build_loss(class_weights)
     assert loss is not None, "Expected a loss."
-    logits = torch.tensor([[3.0, 0.0], [3.0, 0.0]])
-    labels = torch.tensor([0, 1])
+    logit_rows = torch.tensor(logits)
+    label_ids = torch.tensor(labels)
 
-    weighted = loss(SequenceClassifierOutput(logits=logits), labels)
-    plain = torch.nn.functional.cross_entropy(logits, labels)
+    weighted = loss(SequenceClassifierOutput(logits=logit_rows), label_ids)
+    plain = torch.nn.functional.cross_entropy(logit_rows, label_ids)
 
     assert weighted.item() > plain.item(), f"Got weighted {weighted.item()}, plain {plain.item()}."
 
 
-def test_loss_needs_logits() -> None:
+@pytest.mark.parametrize(("class_weights", "labels"), [([1.0, 2.0], [0])])
+def test_loss_needs_logits(class_weights: list[float], labels: list[int]) -> None:
     """
     Arrange: model output with no logits.
     Act: weighted loss.
     Assert: `TypeError`.
     """
-    loss = build_loss([1.0, 2.0])
+    loss = build_loss(class_weights)
     assert loss is not None, "Expected a loss."
 
     with pytest.raises(TypeError, match="logits"):
-        loss(SequenceClassifierOutput(), torch.tensor([0]))
+        loss(SequenceClassifierOutput(), torch.tensor(labels))

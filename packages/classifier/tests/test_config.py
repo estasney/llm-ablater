@@ -56,7 +56,8 @@ def test_labels_need_two_unique_names(labels: list[str]) -> None:
         )
 
 
-def test_class_weight_defaults_to_none_and_takes_a_map() -> None:
+@pytest.mark.parametrize("class_weight", [{"refusal": 6.0}])
+def test_class_weight_defaults_to_none_and_takes_a_map(class_weight: dict[str, float]) -> None:
     """
     Arrange: configs with no class weight and with a map.
     Act: parse.
@@ -70,10 +71,10 @@ def test_class_weight_defaults_to_none_and_takes_a_map() -> None:
     }
 
     default = TrainConfig.model_validate(base)
-    mapped = TrainConfig.model_validate(base | {"class_weight": {"refusal": 6.0}})
+    mapped = TrainConfig.model_validate(base | {"class_weight": class_weight})
 
     assert default.class_weight == "none", f"Got {default.class_weight!r}."
-    assert mapped.class_weight == {"refusal": 6.0}, f"Got {mapped.class_weight!r}."
+    assert mapped.class_weight == class_weight, f"Got {mapped.class_weight!r}."
 
 
 @pytest.mark.parametrize(
