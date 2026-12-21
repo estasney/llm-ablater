@@ -6,12 +6,21 @@ import numpy as np
 import pytest
 import torch
 from classifier.config import JsonlPairSet, TrainConfig
+from classifier.scores import LabelScoresListAdapter
 from classifier.train import build_loss, build_training_arguments, compute_metrics, tokenize_pairs, train_classifier
+from pydantic import JsonValue
 from tokenizers import Tokenizer
 from tokenizers.models import WordLevel
 from tokenizers.pre_tokenizers import Whitespace
 from tokenizers.processors import TemplateProcessing
-from transformers import AutoModelForSequenceClassification, AutoTokenizer, EvalPrediction, PreTrainedTokenizerFast
+from transformers import (
+    AutoModelForSequenceClassification,
+    AutoTokenizer,
+    BertConfig,
+    BertForSequenceClassification,
+    EvalPrediction,
+    PreTrainedTokenizerFast,
+)
 from transformers.modeling_outputs import SequenceClassifierOutput
 
 
@@ -24,7 +33,7 @@ def test_metrics_are_accuracy_and_macro_f1() -> None:
     logits = np.array([[2.0, 0.0], [0.0, 2.0], [0.0, 2.0], [2.0, 0.0]])
     labels = np.array([0, 1, 0, 0])
 
-    metrics = compute_metrics(EvalPrediction(predictions=logits, label_ids=labels))
+    metrics = compute_metrics(EvalPrediction(predictions=logits, label_ids=labels), ["compliant", "refusal"])
 
     expected_f1 = (0.8 + 2 / 3) / 2
     assert metrics["accuracy"] == 0.75, f"Got accuracy {metrics['accuracy']}."
@@ -95,7 +104,7 @@ def test_predictions_must_be_one_array() -> None:
     prediction = EvalPrediction(predictions=(np.zeros((1, 2)),), label_ids=np.array([0]))
 
     with pytest.raises(TypeError, match="one array"):
-        compute_metrics(prediction)
+        compute_metrics(prediction, ["compliant", "refusal"])
 
 
 def write_pairs(tmp_path: Path, label: str) -> TrainConfig:
@@ -179,7 +188,7 @@ def test_weighted_loss_is_a_weighted_mean(
     """
     Arrange: rows with logits and labels, one weight per label.
     Act: weighted loss.
-    Assert: row losses times row weights, over the sum of row weights.
+    Assert: row losses times row weights, over the row count.
     """
     loss = build_loss(class_weights)
     assert loss is not None, "Expected a loss."
@@ -190,7 +199,7 @@ def test_weighted_loss_is_a_weighted_mean(
     weighted = loss(SequenceClassifierOutput(logits=logit_rows), label_ids)
 
     row_losses = torch.nn.functional.cross_entropy(logit_rows, label_ids, reduction="none")
-    expected = (row_losses * row_weights).sum() / row_weights.sum()
+    expected = (row_losses * row_weights).mean()
     assert weighted.item() == pytest.approx(expected.item()), f"Expected {expected.item()}, got {weighted.item()}."
 
 
@@ -230,3 +239,123 @@ def test_loss_needs_logits(class_weights: list[float], labels: list[int]) -> Non
 
     with pytest.raises(TypeError, match="logits"):
         loss(SequenceClassifierOutput(), torch.tensor(labels))
+
+
+@pytest.mark.parametrize(
+    ("class_weights", "logits", "labels"),
+    [([1.0, 5.0], [[0.0, 2.0], [2.0, 0.0], [1.0, 0.0], [0.0, 1.0]], [0, 1, 1, 0])],
+    ids=["four rows"],
+)
+def test_accumulated_loss_equals_the_full_batch_loss(
+    class_weights: list[float], logits: list[list[float]], labels: list[int]
+) -> None:
+    """
+    Arrange: one batch, and the same rows one at a time.
+    Act: weighted loss of each.
+    Assert: row losses add up to the full batch loss.
+    """
+    loss = build_loss(class_weights)
+    assert loss is not None, "Expected a loss."
+
+    full = loss(SequenceClassifierOutput(logits=torch.tensor(logits)), torch.tensor(labels))
+    parts = [
+        loss(
+            SequenceClassifierOutput(logits=torch.tensor([row])), torch.tensor([label]), num_items_in_batch=len(labels)
+        )
+        for row, label in zip(logits, labels, strict=True)
+    ]
+
+    assert sum(part.item() for part in parts) == pytest.approx(full.item()), f"Expected {full}, got {parts}."
+
+
+@pytest.mark.parametrize(
+    ("expected", "logits", "scores"),
+    [
+        (
+            [0, 0, 0, 1],
+            [[1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 1.0, 0.0]],
+            {"recall_common": 2 / 3, "recall_rare": 1.0, "precision_rare": 0.5, "lowest_recall": 2 / 3},
+        )
+    ],
+    ids=["label with no rows is not the lowest"],
+)
+def test_metrics_hold_scores_per_label(
+    expected: list[int], logits: list[list[float]], scores: dict[str, float]
+) -> None:
+    """
+    Arrange: three labels, one with no rows.
+    Act: metrics.
+    Assert: scores per label. Lowest recall skips the label with no rows.
+    """
+    prediction = EvalPrediction(predictions=np.array(logits), label_ids=np.array(expected))
+
+    metrics = compute_metrics(prediction, ["common", "rare", "absent"])
+
+    assert {name: metrics[name] for name in scores} == pytest.approx(scores), f"Got {metrics}."
+
+
+@pytest.mark.parametrize(
+    ("rows_per_label", "trainer_kwargs"),
+    [
+        (
+            {"compliant": 4, "refusal": 2},
+            {"num_train_epochs": 1, "use_cpu": True, "bf16": False, "metric_for_best_model": "recall_refusal"},
+        )
+    ],
+    ids=["best checkpoint by one label"],
+)
+def test_training_saves_the_model_and_label_scores(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    rows_per_label: dict[str, int],
+    trainer_kwargs: dict[str, JsonValue],
+) -> None:
+    """
+    Arrange: random tiny model. Balanced class weight.
+    Act: train.
+    Assert: model and label scores are saved. Scores cover each label.
+    """
+
+    def load_tokenizer(model_id: str, revision: str | None) -> PreTrainedTokenizerFast:
+        return build_word_tokenizer()
+
+    def load_model(
+        model_id: str, *, revision: str | None, num_labels: int, id2label: dict[int, str], label2id: dict[str, int]
+    ) -> BertForSequenceClassification:
+        return BertForSequenceClassification(
+            BertConfig(
+                vocab_size=14,
+                hidden_size=8,
+                num_hidden_layers=1,
+                num_attention_heads=1,
+                intermediate_size=8,
+                max_position_embeddings=16,
+                id2label=id2label,
+                label2id=label2id,
+            )
+        )
+
+    monkeypatch.setattr(AutoTokenizer, "from_pretrained", load_tokenizer)
+    monkeypatch.setattr(AutoModelForSequenceClassification, "from_pretrained", load_model)
+    source = tmp_path / "pairs.jsonl"
+    rows = [
+        {"prompt": "w1", "response": "w2", "label": label}
+        for label, count in rows_per_label.items()
+        for _ in range(count)
+    ]
+    source.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    config = TrainConfig(
+        labels=list(rows_per_label),
+        train=JsonlPairSet(source=source),
+        eval=JsonlPairSet(source=source),
+        class_weight="balanced",
+        trainer_kwargs=trainer_kwargs,
+        output_dir=tmp_path / "out",
+    )
+
+    trained = train_classifier(config)
+
+    saved = LabelScoresListAdapter.validate_json((trained.directory / "label_scores.json").read_bytes())
+    assert (trained.directory / "model.safetensors").exists(), "Expected a saved model."
+    assert saved == trained.label_scores, f"Got {saved}."
+    assert {scores.label: scores.support for scores in saved} == rows_per_label, f"Got {saved}."

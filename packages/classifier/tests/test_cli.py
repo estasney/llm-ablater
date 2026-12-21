@@ -3,6 +3,9 @@ from pathlib import Path
 import pytest
 from classifier import cli
 from classifier.config import TrainConfig
+from classifier.scores import LabelScores
+from classifier.train import TrainedClassifier
+from rich.console import Console
 from typer.testing import CliRunner
 
 
@@ -27,9 +30,9 @@ def test_train_command_trains_the_parsed_config(monkeypatch: pytest.MonkeyPatch)
     """
     trained: list[TrainConfig] = []
 
-    def train_classifier(config: TrainConfig) -> Path:
+    def train_classifier(config: TrainConfig) -> TrainedClassifier:
         trained.append(config)
-        return config.output_dir
+        return TrainedClassifier(directory=config.output_dir, label_scores=[])
 
     monkeypatch.setattr(cli, "train_classifier", train_classifier)
     path = Path(__file__).parents[1] / "examples" / "refusal.yaml"
@@ -58,3 +61,42 @@ def test_train_command_reports_a_bad_file(tmp_path: Path, text: str, message: st
 
     assert result.exit_code == 1, f"Got exit code {result.exit_code}."
     assert message in result.output, f"Expected {message!r} in {result.output!r}."
+
+
+@pytest.mark.parametrize("width", [80])
+@pytest.mark.parametrize(
+    ("label_scores", "order"),
+    [
+        (
+            [
+                LabelScores(label="common", precision=0.9, recall=0.8, f1=0.85, support=300),
+                LabelScores(label="[rare]", precision=0.5, recall=0.25, f1=0.33, support=8),
+            ],
+            ["[rare]", "common"],
+        ),
+        (
+            [
+                LabelScores(label=f"a_long_label_name_{index}", precision=0.5, recall=0.5, f1=0.5, support=index)
+                for index in range(12)
+            ],
+            [f"a_long_label_name_{index}" for index in range(12)],
+        ),
+    ],
+    ids=["two labels", "twelve labels"],
+)
+def test_label_table_shows_every_label_lowest_recall_first(
+    label_scores: list[LabelScores], order: list[str], width: int
+) -> None:
+    """
+    Arrange: scores per label, terminal width.
+    Act: print the table.
+    Assert: full label names, lowest recall first.
+    """
+    console = Console(width=width)
+
+    with console.capture() as capture:
+        console.print(cli.build_label_table(label_scores))
+
+    positions = [capture.get().find(f" {label} ") for label in order]
+    assert -1 not in positions, f"Label missing in {capture.get()}"
+    assert positions == sorted(positions), f"Wrong order in {capture.get()}"
