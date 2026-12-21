@@ -1,6 +1,25 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
+    "ClassWeight": {
+      "anyOf": [
+        {
+          "enum": [
+            "none",
+            "balanced",
+            "sqrt_balanced"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "type": "object"
+        }
+      ]
+    },
     "HubPairSet": {
       "additionalProperties": false,
       "description": "Hugging Face dataset of form `hf:<owner>/<name>`.",
@@ -165,6 +184,11 @@
     },
     "eval": {
       "$ref": "#/$defs/PairSet"
+    },
+    "class_weight": {
+      "$ref": "#/$defs/ClassWeight",
+      "default": "none",
+      "description": "Loss weight per label. Map of label name to weight, unlisted labels get 1."
     },
     "trainer_kwargs": {
       "additionalProperties": {
