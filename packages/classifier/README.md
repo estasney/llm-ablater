@@ -14,6 +14,17 @@ Each row is one prompt, one response and one label. Read rows from a Hugging Fac
 uv run classifier train examples/refusal.yaml
 ```
 
-The best model and its tokenizer go to `<output_dir>/final`.
+The best model and its tokenizer go to `<output_dir>/final`. The run prints precision, recall, F1 and row count per label, lowest recall first, and saves them to `<output_dir>/final/label_scores.json`.
+
+`metric_for_best_model` in `trainer_kwargs` picks the best checkpoint. It can be `f1` (macro, the default), `accuracy`, `lowest_recall`, or one label's score, such as `recall_refusal`.
+
+## Rare labels
+
+`class_weight` makes mistakes on rare labels cost more in training.
+
+- `none`: every row counts the same. The default.
+- `balanced`: weight is rows / (labels * label rows), as in scikit-learn.
+- `sqrt_balanced`: square root of `balanced`. Use it when a label is so rare that `balanced` makes training unstable.
+- A map of label name to weight, such as `{refusal: 5}`. Other labels get 1.
 
 `schemas/train.schema.json` is the JSON schema of a config. After you change the config model, run `uv run classifier schema > schemas/train.schema.json`. A test fails when the file is out of date.

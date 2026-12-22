@@ -2,6 +2,8 @@
 
 import logging
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import cast
 
@@ -24,24 +26,38 @@ from transformers.modeling_outputs import SequenceClassifierOutput
 
 from classifier.config import TrainConfig
 from classifier.data import load_pairs
+from classifier.scores import LabelScores, LabelScoresListAdapter, score_labels
 from classifier.weights import compute_class_weights
 
 
-def compute_metrics(prediction: EvalPrediction) -> dict[str, float]:
-    """Accuracy, macro F1."""
-    match prediction.predictions:
-        case np.ndarray() as logits:
-            pass
+@dataclass(frozen=True)
+class TrainedClassifier:
+    directory: Path
+    label_scores: list[LabelScores]
+
+
+def read_label_ids(predictions: object, label_ids: object) -> tuple[np.ndarray, np.ndarray]:
+    match predictions, label_ids:
+        case np.ndarray() as logits, np.ndarray() as expected:
+            return expected, np.argmax(logits, axis=-1)
         case _:
             raise TypeError("expected the predictions to be one array of logits")
-    predicted = np.argmax(logits, axis=-1)
-    expected = prediction.label_ids
+
+
+def compute_metrics(prediction: EvalPrediction, labels: Sequence[str]) -> dict[str, float]:
+    """Accuracy, macro F1, scores per label."""
+    expected, predicted = read_label_ids(prediction.predictions, prediction.label_ids)
+    label_scores = score_labels(expected, predicted, labels)
     # scikit-learn is untyped.
     accuracy = cast(Callable[..., float], metrics.accuracy_score)
     f1 = cast(Callable[..., float], metrics.f1_score)
     return {
         "accuracy": float(accuracy(expected, predicted)),
         "f1": float(f1(expected, predicted, average="macro")),
+        "lowest_recall": min(scores.recall for scores in label_scores if scores.support),
+        **{f"precision_{scores.label}": scores.precision for scores in label_scores},
+        **{f"recall_{scores.label}": scores.recall for scores in label_scores},
+        **{f"f1_{scores.label}": scores.f1 for scores in label_scores},
     }
 
 
@@ -55,7 +71,10 @@ def build_loss(class_weights: Sequence[float] | None) -> Callable[..., torch.Ten
     ) -> torch.Tensor:
         match outputs.logits:
             case torch.Tensor() as logits:
-                return torch.nn.functional.cross_entropy(logits, labels, weight=weights.to(logits.device))
+                total = torch.nn.functional.cross_entropy(
+                    logits, labels, weight=weights.to(logits.device), reduction="sum"
+                )
+                return total / (len(labels) if num_items_in_batch is None else num_items_in_batch)
             case _:
                 raise TypeError("expected the model outputs to hold logits")
 
@@ -94,7 +113,7 @@ def tokenize_pairs(dataset: datasets.Dataset, tokenizer: PreTrainedTokenizerBase
     )
 
 
-def train_classifier(config: TrainConfig) -> Path:
+def train_classifier(config: TrainConfig) -> TrainedClassifier:
     """Save the best model and tokenizer to the output folder."""
     logger = logging.getLogger(__name__)
     # Read pairs first, so a bad label fails before any download.
@@ -132,10 +151,14 @@ def train_classifier(config: TrainConfig) -> Path:
         eval_dataset=eval_dataset,
         processing_class=tokenizer,
         data_collator=DataCollatorWithPadding(tokenizer),
-        compute_metrics=compute_metrics,
+        compute_metrics=partial(compute_metrics, labels=config.labels),
     )
     trainer.train()
     final_dir = config.output_dir / "final"
     trainer.save_model(str(final_dir))
+    prediction = trainer.predict(cast(torch.utils.data.Dataset[object], eval_dataset))
+    expected, predicted = read_label_ids(prediction.predictions, prediction.label_ids)
+    label_scores = score_labels(expected, predicted, config.labels)
+    (final_dir / "label_scores.json").write_bytes(LabelScoresListAdapter.dump_json(label_scores, indent=2))
     logger.info("Saved the best model to %s", final_dir)
-    return final_dir
+    return TrainedClassifier(directory=final_dir, label_scores=label_scores)
