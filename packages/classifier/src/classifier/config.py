@@ -1,7 +1,16 @@
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveFloat, PositiveInt, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    NonNegativeFloat,
+    PositiveFloat,
+    PositiveInt,
+    model_validator,
+)
 
 
 class ModelConfig(BaseModel):
@@ -45,6 +54,13 @@ type PairSet = HubPairSet | JsonlPairSet
 type ClassWeight = Literal["none", "balanced", "sqrt_balanced"] | dict[str, PositiveFloat]
 
 
+class EarlyStopping(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    patience: PositiveInt = Field(description="Stop after this many epochs in a row without a better score.")
+    min_improvement: NonNegativeFloat = Field(default=0.0, description="Smaller score gains do not count.")
+
+
 class TrainConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -59,6 +75,7 @@ class TrainConfig(BaseModel):
         default="none",
         description="Loss weight per label. Map of label name to weight, unlisted labels get 1.",
     )
+    early_stopping: EarlyStopping | None = None
     trainer_kwargs: dict[str, JsonValue] = Field(
         default_factory=dict,
         description="Passed to transformers.TrainingArguments. Defaults: bf16 on if GPU supports it, metric_for_best_model f1.",

@@ -18,6 +18,20 @@ The best model and its tokenizer go to `<output_dir>/final`. The run prints prec
 
 `metric_for_best_model` in `trainer_kwargs` picks the best checkpoint. It can be `f1` (macro, the default), `accuracy`, `lowest_recall`, or one label's score, such as `recall_refusal`.
 
+## Early stopping
+
+Training runs 3 epochs by default. `num_train_epochs` in `trainer_kwargs` changes that. `early_stopping` ends training sooner when the `metric_for_best_model` score stops improving. It is off when not set.
+
+```yaml
+early_stopping:
+  patience: 2
+trainer_kwargs:
+  num_train_epochs: 20
+```
+
+- `patience`: stop after this many epochs in a row without a better score.
+- `min_improvement`: a gain of this size or smaller does not count. The default is 0.
+
 ## Rare labels
 
 `class_weight` makes mistakes on rare labels cost more in training.

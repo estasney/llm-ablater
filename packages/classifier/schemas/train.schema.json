@@ -20,6 +20,29 @@
         }
       ]
     },
+    "EarlyStopping": {
+      "additionalProperties": false,
+      "properties": {
+        "patience": {
+          "description": "Stop after this many epochs in a row without a better score.",
+          "exclusiveMinimum": 0,
+          "title": "Patience",
+          "type": "integer"
+        },
+        "min_improvement": {
+          "default": 0.0,
+          "description": "Smaller score gains do not count.",
+          "minimum": 0,
+          "title": "Min Improvement",
+          "type": "number"
+        }
+      },
+      "required": [
+        "patience"
+      ],
+      "title": "EarlyStopping",
+      "type": "object"
+    },
     "HubPairSet": {
       "additionalProperties": false,
       "description": "Hugging Face dataset of form `hf:<owner>/<name>`.",
@@ -189,6 +212,17 @@
       "$ref": "#/$defs/ClassWeight",
       "default": "none",
       "description": "Loss weight per label. Map of label name to weight, unlisted labels get 1."
+    },
+    "early_stopping": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EarlyStopping"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "trainer_kwargs": {
       "additionalProperties": {

@@ -5,7 +5,7 @@ import datasets
 import numpy as np
 import pytest
 import torch
-from classifier.config import JsonlPairSet, TrainConfig
+from classifier.config import EarlyStopping, JsonlPairSet, TrainConfig
 from classifier.scores import LabelScoresListAdapter
 from classifier.train import build_loss, build_training_arguments, compute_metrics, tokenize_pairs, train_classifier
 from pydantic import JsonValue
@@ -294,27 +294,9 @@ def test_metrics_hold_scores_per_label(
     assert {name: metrics[name] for name in scores} == pytest.approx(scores), f"Got {metrics}."
 
 
-@pytest.mark.parametrize(
-    ("rows_per_label", "trainer_kwargs"),
-    [
-        (
-            {"compliant": 4, "refusal": 2},
-            {"num_train_epochs": 1, "use_cpu": True, "bf16": False, "metric_for_best_model": "recall_refusal"},
-        )
-    ],
-    ids=["best checkpoint by one label"],
-)
-def test_training_saves_the_model_and_label_scores(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    rows_per_label: dict[str, int],
-    trainer_kwargs: dict[str, JsonValue],
-) -> None:
-    """
-    Arrange: random tiny model. Balanced class weight.
-    Act: train.
-    Assert: model and label scores are saved. Scores cover each label.
-    """
+@pytest.fixture
+def tiny_pretrained_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Random tiny model and word tokenizer for any model ID. No download."""
 
     def load_tokenizer(model_id: str, revision: str | None) -> PreTrainedTokenizerFast:
         return build_word_tokenizer()
@@ -337,6 +319,29 @@ def test_training_saves_the_model_and_label_scores(
 
     monkeypatch.setattr(AutoTokenizer, "from_pretrained", load_tokenizer)
     monkeypatch.setattr(AutoModelForSequenceClassification, "from_pretrained", load_model)
+
+
+@pytest.mark.usefixtures("tiny_pretrained_model")
+@pytest.mark.parametrize(
+    ("rows_per_label", "trainer_kwargs"),
+    [
+        (
+            {"compliant": 4, "refusal": 2},
+            {"num_train_epochs": 1, "use_cpu": True, "bf16": False, "metric_for_best_model": "recall_refusal"},
+        )
+    ],
+    ids=["best checkpoint by one label"],
+)
+def test_training_saves_the_model_and_label_scores(
+    tmp_path: Path,
+    rows_per_label: dict[str, int],
+    trainer_kwargs: dict[str, JsonValue],
+) -> None:
+    """
+    Arrange: random tiny model. Balanced class weight.
+    Act: train.
+    Assert: model and label scores are saved. Scores cover each label.
+    """
     source = tmp_path / "pairs.jsonl"
     rows = [
         {"prompt": "w1", "response": "w2", "label": label}
@@ -359,3 +364,40 @@ def test_training_saves_the_model_and_label_scores(
     assert (trained.directory / "model.safetensors").exists(), "Expected a saved model."
     assert saved == trained.label_scores, f"Got {saved}."
     assert {scores.label: scores.support for scores in saved} == rows_per_label, f"Got {saved}."
+
+
+@pytest.mark.usefixtures("tiny_pretrained_model")
+@pytest.mark.parametrize(
+    ("early_stopping", "epochs_run"),
+    [(None, 4), (EarlyStopping(patience=1), 2), (EarlyStopping(patience=2), 3)],
+    ids=["off", "patience 1", "patience 2"],
+)
+@pytest.mark.parametrize(
+    "trainer_kwargs",
+    [{"num_train_epochs": 4, "learning_rate": 0.0, "use_cpu": True, "bf16": False}],
+    ids=["score never improves"],
+)
+def test_early_stopping_ends_training_when_the_score_stops_improving(
+    tmp_path: Path, trainer_kwargs: dict[str, JsonValue], early_stopping: EarlyStopping | None, epochs_run: int
+) -> None:
+    """
+    Arrange: random tiny model. Zero learning rate, so every epoch scores the same.
+    Act: train.
+    Assert: one checkpoint per epoch run. First epoch sets the best score, then patience counts.
+    """
+    source = tmp_path / "pairs.jsonl"
+    rows = [{"prompt": "w1", "response": "w2", "label": label} for label in ("compliant", "refusal")]
+    source.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    config = TrainConfig(
+        labels=["compliant", "refusal"],
+        train=JsonlPairSet(source=source),
+        eval=JsonlPairSet(source=source),
+        early_stopping=early_stopping,
+        trainer_kwargs=trainer_kwargs,
+        output_dir=tmp_path / "out",
+    )
+
+    train_classifier(config)
+
+    checkpoints = sorted(path.name for path in config.output_dir.glob("checkpoint-*"))
+    assert len(checkpoints) == epochs_run, f"Got {checkpoints}."

@@ -98,3 +98,26 @@ def test_bad_class_weight_is_rejected(class_weight: object, message: str) -> Non
                 "class_weight": class_weight,
             }
         )
+
+
+@pytest.mark.parametrize(
+    ("early_stopping", "message"),
+    [({"patience": 0}, "patience"), ({}, "patience"), ({"patience": 1, "min_improvement": -0.1}, "min_improvement")],
+    ids=["zero patience", "no patience", "negative improvement"],
+)
+def test_bad_early_stopping_is_rejected(early_stopping: dict[str, float], message: str) -> None:
+    """
+    Arrange: early stopping with a missing or out of range number.
+    Act: parse.
+    Assert: `ValidationError` that names the field.
+    """
+    with pytest.raises(ValidationError, match=message):
+        TrainConfig.model_validate(
+            {
+                "labels": ["compliant", "refusal"],
+                "train": {"source": "data/train.jsonl"},
+                "eval": {"source": "data/eval.jsonl"},
+                "output_dir": "out",
+                "early_stopping": early_stopping,
+            }
+        )
