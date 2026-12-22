@@ -222,8 +222,7 @@
           "type": "null"
         }
       ],
-      "default": null,
-      "description": "Off when not set."
+      "default": null
     },
     "trainer_kwargs": {
       "additionalProperties": {

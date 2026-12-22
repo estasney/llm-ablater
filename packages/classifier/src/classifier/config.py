@@ -75,7 +75,7 @@ class TrainConfig(BaseModel):
         default="none",
         description="Loss weight per label. Map of label name to weight, unlisted labels get 1.",
     )
-    early_stopping: EarlyStopping | None = Field(default=None, description="Off when not set.")
+    early_stopping: EarlyStopping | None = None
     trainer_kwargs: dict[str, JsonValue] = Field(
         default_factory=dict,
         description="Passed to transformers.TrainingArguments. Defaults: bf16 on if GPU supports it, metric_for_best_model f1.",
