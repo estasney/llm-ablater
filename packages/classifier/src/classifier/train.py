@@ -5,7 +5,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import cast
+from typing import assert_never, cast
 
 import datasets
 import numpy as np
@@ -16,15 +16,17 @@ from transformers import (
     AutoTokenizer,
     BatchEncoding,
     DataCollatorWithPadding,
+    EarlyStoppingCallback,
     EvalPrediction,
     PreTrainedModel,
     PreTrainedTokenizerBase,
     Trainer,
+    TrainerCallback,
     TrainingArguments,
 )
 from transformers.modeling_outputs import SequenceClassifierOutput
 
-from classifier.config import TrainConfig
+from classifier.config import EarlyStopping, TrainConfig
 from classifier.data import load_pairs
 from classifier.scores import LabelScores, LabelScoresListAdapter, score_labels
 from classifier.weights import compute_class_weights
@@ -143,6 +145,14 @@ def train_classifier(config: TrainConfig) -> TrainedClassifier:
     eval_dataset = tokenize_pairs(eval_pairs, tokenizer, config.model.max_length)
     logger.info("Training on %d pairs, evaluating on %d pairs", len(train_dataset), len(eval_dataset))
     class_weights = compute_class_weights(config.class_weight, cast(list[int], train_pairs["label"]), config.labels)
+    callbacks: list[TrainerCallback]
+    match config.early_stopping:
+        case None:
+            callbacks = []
+        case EarlyStopping(patience=patience, min_improvement=min_improvement):
+            callbacks = [EarlyStoppingCallback(patience, min_improvement)]
+        case _:
+            assert_never(config.early_stopping)
     trainer = Trainer(
         compute_loss_func=build_loss(class_weights),
         model=model,
@@ -152,6 +162,7 @@ def train_classifier(config: TrainConfig) -> TrainedClassifier:
         processing_class=tokenizer,
         data_collator=DataCollatorWithPadding(tokenizer),
         compute_metrics=partial(compute_metrics, labels=config.labels),
+        callbacks=callbacks,
     )
     trainer.train()
     final_dir = config.output_dir / "final"
