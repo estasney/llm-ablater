@@ -239,7 +239,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/JsonValue"
       },
-      "description": "Passed to transformers.TrainingArguments. Defaults: bf16 on if GPU supports it, metric_for_best_model f1_macro.",
+      "description": "Passed to transformers.TrainingArguments. A key left out gets its value from the trainer: bf16 on if GPU supports it, metric_for_best_model f1_macro.",
       "title": "Trainer Kwargs",
       "type": "object"
     },

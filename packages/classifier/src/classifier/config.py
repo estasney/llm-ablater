@@ -83,7 +83,7 @@ class TrainConfig(BaseModel):
     early_stopping: EarlyStopping | None = None
     trainer_kwargs: dict[str, JsonValue] = Field(
         default_factory=dict,
-        description="Passed to transformers.TrainingArguments. Defaults: bf16 on if GPU supports it, metric_for_best_model f1_macro.",
+        description="Passed to transformers.TrainingArguments. A key left out gets its value from the trainer: bf16 on if GPU supports it, metric_for_best_model f1_macro.",
     )
     output_dir: Path = Field(description="Output folder.")
 
