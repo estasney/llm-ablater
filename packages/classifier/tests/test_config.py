@@ -121,3 +121,21 @@ def test_bad_early_stopping_is_rejected(early_stopping: dict[str, float], messag
                 "early_stopping": early_stopping,
             }
         )
+
+
+@pytest.mark.parametrize("label", ["macro", "micro", "weighted"])
+def test_label_named_as_an_average_is_rejected(label: str) -> None:
+    """
+    Arrange: a label with the name of an F1 average.
+    Act: parse.
+    Assert: `ValidationError` that names the label. Its `f1_<label>` score would replace the average.
+    """
+    with pytest.raises(ValidationError, match=label):
+        TrainConfig.model_validate(
+            {
+                "labels": ["compliant", label],
+                "train": {"source": "data/train.jsonl"},
+                "eval": {"source": "data/eval.jsonl"},
+                "output_dir": "out",
+            }
+        )

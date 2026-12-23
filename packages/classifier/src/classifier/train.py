@@ -28,7 +28,7 @@ from transformers.modeling_outputs import SequenceClassifierOutput
 
 from classifier.config import EarlyStopping, TrainConfig
 from classifier.data import load_pairs
-from classifier.scores import LabelScores, LabelScoresListAdapter, score_labels
+from classifier.scores import F1Average, LabelScores, LabelScoresListAdapter, score_labels
 from classifier.weights import compute_class_weights
 
 
@@ -47,7 +47,7 @@ def read_label_ids(predictions: object, label_ids: object) -> tuple[np.ndarray, 
 
 
 def compute_metrics(prediction: EvalPrediction, labels: Sequence[str]) -> dict[str, float]:
-    """Accuracy, macro F1, scores per label."""
+    """Accuracy, F1 per average, scores per label."""
     expected, predicted = read_label_ids(prediction.predictions, prediction.label_ids)
     label_scores = score_labels(expected, predicted, labels)
     # scikit-learn is untyped.
@@ -55,7 +55,7 @@ def compute_metrics(prediction: EvalPrediction, labels: Sequence[str]) -> dict[s
     f1 = cast(Callable[..., float], metrics.f1_score)
     return {
         "accuracy": float(accuracy(expected, predicted)),
-        "f1": float(f1(expected, predicted, average="macro")),
+        **{f"f1_{average}": float(f1(expected, predicted, average=average.value)) for average in F1Average},
         "lowest_recall": min(scores.recall for scores in label_scores if scores.support),
         **{f"precision_{scores.label}": scores.precision for scores in label_scores},
         **{f"recall_{scores.label}": scores.recall for scores in label_scores},
@@ -87,7 +87,7 @@ def build_training_arguments(config: TrainConfig) -> TrainingArguments:
     """Evaluate and save each epoch. Keep the best checkpoint by metric."""
     defaults = {
         "bf16": torch.cuda.is_available() and torch.cuda.is_bf16_supported(),
-        "metric_for_best_model": "f1",
+        "metric_for_best_model": "f1_macro",
     }
     fixed = {
         "output_dir": str(config.output_dir),

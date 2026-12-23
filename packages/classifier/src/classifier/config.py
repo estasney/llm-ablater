@@ -12,6 +12,8 @@ from pydantic import (
     model_validator,
 )
 
+from classifier.scores import F1Average
+
 
 class ModelConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -78,7 +80,7 @@ class TrainConfig(BaseModel):
     early_stopping: EarlyStopping | None = None
     trainer_kwargs: dict[str, JsonValue] = Field(
         default_factory=dict,
-        description="Passed to transformers.TrainingArguments. Defaults: bf16 on if GPU supports it, metric_for_best_model f1.",
+        description="Passed to transformers.TrainingArguments. Defaults: bf16 on if GPU supports it, metric_for_best_model f1_macro.",
     )
     output_dir: Path = Field(description="Output folder.")
 
@@ -86,6 +88,13 @@ class TrainConfig(BaseModel):
     def require_unique_labels(self) -> Self:
         if len(set(self.labels)) != len(self.labels):
             raise ValueError("labels must be unique")
+        return self
+
+    @model_validator(mode="after")
+    def require_no_label_named_as_an_average(self) -> Self:
+        taken = sorted(set(self.labels) & {average.value for average in F1Average})
+        if taken:
+            raise ValueError(f"labels must not use the names of F1 averages: {', '.join(taken)}")
         return self
 
     @model_validator(mode="after")

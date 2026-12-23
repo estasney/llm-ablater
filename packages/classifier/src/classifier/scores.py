@@ -1,9 +1,16 @@
 from collections.abc import Callable, Sequence
+from enum import StrEnum
 from typing import cast
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, NonNegativeInt, TypeAdapter
 from sklearn import metrics
+
+
+class F1Average(StrEnum):
+    macro = "macro"
+    micro = "micro"
+    weighted = "weighted"
 
 
 class LabelScores(BaseModel):

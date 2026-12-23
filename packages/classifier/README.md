@@ -16,7 +16,15 @@ uv run classifier train examples/refusal.yaml
 
 The best model and its tokenizer go to `<output_dir>/final`. The run prints precision, recall, F1 and row count per label, lowest recall first, and saves them to `<output_dir>/final/label_scores.json`.
 
-`metric_for_best_model` in `trainer_kwargs` picks the best checkpoint. It can be `f1` (macro, the default), `accuracy`, `lowest_recall`, or one label's score, such as `recall_refusal`.
+`metric_for_best_model` in `trainer_kwargs` picks the best checkpoint. It can be `f1_macro` (the default), `f1_micro`, `f1_weighted`, `accuracy`, `lowest_recall`, or one label's score, such as `recall_refusal`.
+
+Each `f1_<average>` score combines the labels as in scikit-learn.
+
+- `f1_macro`: mean over labels, each label counts the same.
+- `f1_weighted`: mean over labels, labels with more rows count more.
+- `f1_micro`: counts all rows together.
+
+A label cannot be named `macro`, `micro` or `weighted`.
 
 ## Early stopping
 

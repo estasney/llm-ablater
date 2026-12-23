@@ -24,20 +24,36 @@ from transformers import (
 from transformers.modeling_outputs import SequenceClassifierOutput
 
 
-def test_metrics_are_accuracy_and_macro_f1() -> None:
+@pytest.mark.parametrize(
+    ("logits", "expected", "scores"),
+    [
+        (
+            [[2.0, 0.0], [0.0, 2.0], [0.0, 2.0], [2.0, 0.0]],
+            [0, 1, 0, 0],
+            {
+                "accuracy": 0.75,
+                "f1_macro": (0.8 + 2 / 3) / 2,
+                "f1_micro": 0.75,
+                "f1_weighted": (3 * 0.8 + 2 / 3) / 4,
+            },
+        )
+    ],
+    ids=["four pairs, three right"],
+)
+def test_metrics_are_accuracy_and_f1_per_average(
+    logits: list[list[float]], expected: list[int], scores: dict[str, float]
+) -> None:
     """
-    Arrange: four pairs, three right, two classes.
+    Arrange: pairs with two labels.
     Act: metrics.
-    Assert: accuracy 3/4. F1 is the mean of class F1 scores.
+    Assert: accuracy, and one F1 per average, named by average. No plain `f1`.
     """
-    logits = np.array([[2.0, 0.0], [0.0, 2.0], [0.0, 2.0], [2.0, 0.0]])
-    labels = np.array([0, 1, 0, 0])
+    prediction = EvalPrediction(predictions=np.array(logits), label_ids=np.array(expected))
 
-    metrics = compute_metrics(EvalPrediction(predictions=logits, label_ids=labels), ["compliant", "refusal"])
+    metrics = compute_metrics(prediction, ["compliant", "refusal"])
 
-    expected_f1 = (0.8 + 2 / 3) / 2
-    assert metrics["accuracy"] == 0.75, f"Got accuracy {metrics['accuracy']}."
-    assert abs(metrics["f1"] - expected_f1) < 1e-9, f"Expected F1 {expected_f1}, got {metrics['f1']}."
+    assert {name: metrics[name] for name in scores} == pytest.approx(scores), f"Got {metrics}."
+    assert "f1" not in metrics, f"Got {metrics}."
 
 
 def test_training_arguments_keep_the_best_checkpoint(tmp_path: Path) -> None:
