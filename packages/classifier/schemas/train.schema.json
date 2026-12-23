@@ -139,6 +139,16 @@
       "title": "JsonlPairSet",
       "type": "object"
     },
+    "Label": {
+      "not": {
+        "enum": [
+          "macro",
+          "micro",
+          "weighted"
+        ]
+      },
+      "type": "string"
+    },
     "ModelConfig": {
       "additionalProperties": false,
       "properties": {
@@ -196,11 +206,12 @@
     "labels": {
       "description": "Label names, in id order.",
       "items": {
-        "type": "string"
+        "$ref": "#/$defs/Label"
       },
       "minItems": 2,
       "title": "Labels",
-      "type": "array"
+      "type": "array",
+      "uniqueItems": true
     },
     "train": {
       "$ref": "#/$defs/PairSet"

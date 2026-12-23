@@ -53,6 +53,8 @@ class JsonlPairSet(BaseModel):
 
 type PairSet = HubPairSet | JsonlPairSet
 
+type Label = Annotated[str, Field(json_schema_extra={"not": {"enum": [average.value for average in F1Average]}})]
+
 type ClassWeight = Literal["none", "balanced", "sqrt_balanced"] | dict[str, PositiveFloat]
 
 
@@ -67,9 +69,10 @@ class TrainConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     model: ModelConfig = ModelConfig()
-    labels: list[str] = Field(
+    labels: list[Label] = Field(
         min_length=2,
         description="Label names, in id order.",
+        json_schema_extra={"uniqueItems": True},
     )
     train: PairSet
     eval: PairSet
