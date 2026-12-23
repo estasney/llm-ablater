@@ -139,6 +139,16 @@
       "title": "JsonlPairSet",
       "type": "object"
     },
+    "Label": {
+      "not": {
+        "enum": [
+          "macro",
+          "micro",
+          "weighted"
+        ]
+      },
+      "type": "string"
+    },
     "ModelConfig": {
       "additionalProperties": false,
       "properties": {
@@ -196,11 +206,12 @@
     "labels": {
       "description": "Label names, in id order.",
       "items": {
-        "type": "string"
+        "$ref": "#/$defs/Label"
       },
       "minItems": 2,
       "title": "Labels",
-      "type": "array"
+      "type": "array",
+      "uniqueItems": true
     },
     "train": {
       "$ref": "#/$defs/PairSet"
@@ -228,7 +239,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/JsonValue"
       },
-      "description": "Passed to transformers.TrainingArguments. Defaults: bf16 on if GPU supports it, metric_for_best_model f1.",
+      "description": "Passed to transformers.TrainingArguments. A key left out gets its value from the trainer: bf16 on if GPU supports it, metric_for_best_model f1_macro.",
       "title": "Trainer Kwargs",
       "type": "object"
     },
