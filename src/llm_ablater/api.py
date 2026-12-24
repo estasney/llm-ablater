@@ -150,17 +150,6 @@ class Ablation[P: BaseModel]:
             ]
 
 
-def read_state(config: RunConfig, existing: ExistingStudy, loaded: LoadedModel) -> RunState:
-    """Run state from a resumed study, or a new probe."""
-    match read_run_state(config, existing):
-        case RunState() as state:
-            return state
-        case None:
-            return probe_run_state(config.generation, config.probe, loaded.chat, config.generation.system_prompt)
-        case unknown:
-            assert_never(unknown)
-
-
 def attach_method[P: BaseModel](
     config: RunConfig, loaded: LoadedModel, text: TextModel, scorers: list[Scorer], method: Method[P]
 ) -> Ablation[P]:
@@ -171,12 +160,30 @@ def attach_method[P: BaseModel](
 def prepare_ablation(
     config: RunConfig, existing: ExistingStudy = ExistingStudy.resume
 ) -> Ablation[AbliterationParameters] | Ablation[AraParameters]:
-    """Load, probe the run state or reuse a resumed one, and read baselines."""
+    """Load, probe the run state or reuse a resumed one, and read baselines.
+
+    Before the load, restart deletes the checkpoint and resume checks its config.
+    """
     transformers.set_seed(config.study.seed)
     system_prompt = config.generation.system_prompt
+    match existing:
+        case ExistingStudy.restart:
+            config.checkpoint_path.unlink(missing_ok=True)
+            stored_state = None
+        case ExistingStudy.resume:
+            stored_state = read_run_state(config)
+        case unknown:
+            assert_never(unknown)
     with torch.inference_mode():
         loaded = load_model(config.model, config.generation, config.quantization)
-        text = TextModel(loaded.chat, read_state(config, existing, loaded))
+        match stored_state:
+            case RunState() as state:
+                pass
+            case None:
+                state = probe_run_state(config.generation, config.probe, loaded.chat, system_prompt)
+            case unknown:
+                assert_never(unknown)
+        text = TextModel(loaded.chat, state)
         scorers = [prepare_scorer(scorer, loaded, text, system_prompt) for scorer in config.scorers]
         match config.method:
             case AbliterationConfig() as settings:

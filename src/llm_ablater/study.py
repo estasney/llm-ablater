@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import asdict
 from enum import Enum
 from pathlib import Path
-from typing import Protocol, assert_never, cast
+from typing import Protocol, cast
 
 import optuna
 from optuna import Trial, TrialPruned
@@ -103,32 +103,26 @@ def open_storage(path: Path, existing: ExistingStudy, config: RunConfig) -> Jour
             return JournalStorage(JournalFileBackend(str(path), lock_obj=lock))
 
 
-def read_run_state(config: RunConfig, existing: ExistingStudy) -> RunState | None:
-    """None means probe again."""
+def read_run_state(config: RunConfig) -> RunState | None:
+    """For resume. None means probe again. A study with a different config fails."""
     path = config.checkpoint_path
-    match existing:
-        case ExistingStudy.restart:
-            return None
-        case ExistingStudy.resume if not path.exists():
-            return None
-        case ExistingStudy.resume:
-            storage = JournalStorage(JournalFileBackend(str(path), lock_obj=JournalFileOpenLock(str(path))))
-        case unknown:
-            assert_never(unknown)
+    if not path.exists():
+        return None
+    storage = JournalStorage(JournalFileBackend(str(path), lock_obj=JournalFileOpenLock(str(path))))
     match [study.user_attrs for study in storage.get_all_studies()]:
-        case [
-            {
-                "config": str() as stored_config,
-                "run_state": {"batch_size": int() as batch_size, "response_prefix": str() as response_prefix},
-            },
-            *_,
-        ] if matches_stored_config(stored_config, config):
-            logging.getLogger(__name__).info(
-                "Reusing the stored batch size %d and response prefix %r", batch_size, response_prefix
-            )
-            return RunState(batch_size=batch_size, response_prefix=response_prefix)
-        case _:
+        case []:
             return None
+        case [{"config": str() as stored_config, **attributes}, *_] if matches_stored_config(stored_config, config):
+            match attributes:
+                case {"run_state": {"batch_size": int() as batch_size, "response_prefix": str() as response_prefix}}:
+                    logging.getLogger(__name__).info(
+                        "Reusing the stored batch size %d and response prefix %r", batch_size, response_prefix
+                    )
+                    return RunState(batch_size=batch_size, response_prefix=response_prefix)
+                case _:
+                    return None
+        case _:
+            raise ValueError(f"{path} holds a study with a different config. Restart it, or use its config.")
 
 
 def map_optuna_direction(direction: Direction) -> StudyDirection:

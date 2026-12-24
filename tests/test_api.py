@@ -242,6 +242,60 @@ def test_resume_reuses_the_stored_run_state(
     assert states == [RunState(batch_size=2, response_prefix="P")] * 2, f"Got {states}."
 
 
+def test_resume_with_another_config_fails_before_the_model_loads(
+    tmp_path: Path, prompt_files: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Arrange: checkpoint of a one-trial study. Loader that records calls.
+    Act: resume with another seed, then restart with it.
+    Assert: resume fails on the config with no load. Restart deletes the checkpoint before the load, then runs.
+    """
+    good, bad = prompt_files
+    chat = ChatModel(FakeGenerator(), FakeTokenizer(), 3, torch.device("cpu"), ResidualStreams(3, 1))
+    loads: list[str] = []
+    checkpoint_at_load: list[bool] = []
+
+    def fake_probe(generation: GenerationConfig, probe: ProbeConfig, model: ChatModel, system_prompt: str) -> RunState:
+        return RunState(batch_size=2, response_prefix="P")
+
+    def fake_adapt(
+        network: None, text: TextModel, quantization: NoQuantization, lora_rank: int
+    ) -> tuple[AdaptedModel, object]:
+        return AdaptedModel(text, [{"attn.o_proj": [lora_site()]}], lora_rank), object()
+
+    def fake_load(model: ModelConfig, generation: GenerationConfig, quantization: NoQuantization) -> FakeLoaded:
+        loads.append(model.id)
+        checkpoint_at_load.append(config.checkpoint_path.exists())
+        return FakeLoaded(chat)
+
+    monkeypatch.setattr(api, "load_model", fake_load)
+    monkeypatch.setattr(api, "attach_adapters", fake_adapt)
+    monkeypatch.setattr(api, "probe_run_state", fake_probe)
+    config = RunConfig(
+        model=ModelConfig(id="owner/model"),
+        study=StudyConfig(n_trials=1, n_startup_trials=1, checkpoint_dir=tmp_path),
+        method=AbliterationConfig(
+            good_prompts=TextPromptSet(source=good),
+            bad_prompts=JsonlPromptSet(source=bad),
+            row_normalization=RowNormalization.none,
+        ),
+        scorers=[KLDivergenceConfig(prompts=TextPromptSet(source=good))],
+    )
+    other = config.model_copy(update={"study": config.study.model_copy(update={"seed": config.study.seed + 1})})
+    api.run_ablation(config)
+    loads.clear()
+    checkpoint_at_load.clear()
+
+    with pytest.raises(ValueError, match="different config"):
+        api.run_ablation(other)
+    loads_on_resume = list(loads)
+    restarted = api.run_ablation(other, ExistingStudy.restart)
+
+    assert loads_on_resume == [], f"Expected no load before the config check, got {loads_on_resume}."
+    assert checkpoint_at_load == [False], f"Expected the checkpoint deleted before the load, got {checkpoint_at_load}."
+    assert len(restarted.trials) == config.study.n_trials, f"Got trials {restarted.trials}."
+
+
 def test_run_prepares_ara_from_module_io_before_adapters(
     tmp_path: Path, prompt_files: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
