@@ -279,19 +279,29 @@ def test_resume_with_another_config_fails_and_restart_replaces_the_study(tmp_pat
 def test_resume_reads_the_stored_run_state(tmp_path: Path) -> None:
     """
     Arrange: no checkpoint. Then checkpoint with run state.
-    Act: read for resume with the same config, more trials, another seed, and restart.
-    Assert: only a same-config resume, up to the trial count, gives the stored state.
+    Act: read with the same config and with more trials.
+    Assert: none without a checkpoint. Then the stored state, up to the trial count.
     """
-    no_checkpoint = read_run_state(config(tmp_path, 1), ExistingStudy.resume)
+    no_checkpoint = read_run_state(config(tmp_path, 1))
     study(tmp_path, 1)
 
-    resumed = read_run_state(config(tmp_path, 1), ExistingStudy.resume)
-    more_trials = read_run_state(config(tmp_path, 3), ExistingStudy.resume)
-    other_config = read_run_state(config(tmp_path, 1, seed=1), ExistingStudy.resume)
-    restarted = read_run_state(config(tmp_path, 1), ExistingStudy.restart)
+    resumed = read_run_state(config(tmp_path, 1))
+    more_trials = read_run_state(config(tmp_path, 3))
 
     assert resumed == more_trials == RunState(batch_size=4, response_prefix="P"), f"Got {resumed}, {more_trials}."
-    assert (no_checkpoint, other_config, restarted) == (None, None, None)
+    assert no_checkpoint is None
+
+
+def test_resume_with_another_config_fails_when_the_run_state_is_read(tmp_path: Path) -> None:
+    """
+    Arrange: checkpoint, one trial.
+    Act: read the run state for resume with another seed.
+    Assert: fails on the config.
+    """
+    study(tmp_path, 1)
+
+    with pytest.raises(ValueError, match="different config"):
+        read_run_state(config(tmp_path, 1, seed=1))
 
 
 def test_resume_with_more_trials_runs_only_the_added_trials(tmp_path: Path) -> None:
@@ -351,7 +361,7 @@ def test_resume_accepts_a_stored_config_that_holds_adjustable_fields(tmp_path: P
     stored = config(tmp_path, 1).model_dump_json(exclude={"study": {"n_trials"}})
     storage.set_study_user_attr(storage.get_study_id_from_name("llm-ablater"), "config", stored)
 
-    resumed = read_run_state(config(tmp_path, 1, print_responses=True), ExistingStudy.resume)
+    resumed = read_run_state(config(tmp_path, 1, print_responses=True))
 
     assert resumed == RunState(batch_size=4, response_prefix="P"), f"Got {resumed}."
 
