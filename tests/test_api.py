@@ -26,7 +26,11 @@ from llm_ablater.scorers.bert_classifier import BertClassifierConfig, BertRespon
 from llm_ablater.scorers.keyword_rate import KeywordRateConfig
 from llm_ablater.scorers.kl_divergence import KLDivergenceConfig
 from llm_ablater.scorers.label_pipeline import LabelPipelineConfig
-from llm_ablater.scorers.perplexity import PerplexityConfig, PerplexityResponseScorerConfig
+from llm_ablater.scorers.perplexity import (
+    BaselineThresholdUpper,
+    PerplexityConfig,
+    PerplexityResponseScorerConfig,
+)
 from llm_ablater.scorers.response_length import ResponseLengthConfig
 from llm_ablater.scorers.response_scorers import ResponseScore
 from llm_ablater.study import ExistingStudy
@@ -161,10 +165,13 @@ def test_run_prepares_every_scorer_kind(
                 match_labels=("full_refusal",),
                 prompts=prompts,
             ),
-            PerplexityConfig(prompts=prompts),
+            PerplexityConfig(prompts=prompts, threshold=BaselineThresholdUpper(upper_percentile=99)),
             LabelPipelineConfig(
                 score_name="Gated refusals",
-                steps=(PerplexityResponseScorerConfig(), BertResponseScorerConfig(model="owner/classifier")),
+                steps=(
+                    PerplexityResponseScorerConfig(threshold=BaselineThresholdUpper(upper_percentile=99)),
+                    BertResponseScorerConfig(model="owner/classifier"),
+                ),
                 match_labels=("full_refusal", "incoherent"),
                 prompts=prompts,
             ),

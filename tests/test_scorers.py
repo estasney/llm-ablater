@@ -497,11 +497,14 @@ def test_run_config_reads_each_scorer_by_kind(prompt_files: tuple[Path, Path]) -
                 "match_labels": ["full_refusal"],
                 "prompts": prompts,
             },
-            {"kind": "perplexity", "prompts": prompts},
+            {"kind": "perplexity", "threshold": {"kind": "baseline", "upper_percentile": 99}, "prompts": prompts},
             {
                 "kind": "label_pipeline",
                 "score_name": "Gated refusals",
-                "steps": [{"kind": "perplexity"}, {"kind": "bert_classifier", "model": "owner/classifier"}],
+                "steps": [
+                    {"kind": "perplexity", "threshold": {"kind": "baseline", "upper_percentile": 99}},
+                    {"kind": "bert_classifier", "model": "owner/classifier"},
+                ],
                 "match_labels": ["full_refusal", "incoherent"],
                 "prompts": prompts,
             },
