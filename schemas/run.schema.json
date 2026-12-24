@@ -123,7 +123,7 @@
       "title": "AraConfig",
       "type": "object"
     },
-    "BaselineThreshold": {
+    "BaselineRatioThreshold": {
       "additionalProperties": false,
       "properties": {
         "kind": {
@@ -132,16 +132,120 @@
           "title": "Kind",
           "type": "string"
         },
-        "percentile": {
-          "default": 99,
-          "description": "Percentile of base model perplexities, read before any edit, used as the threshold.",
-          "exclusiveMinimum": 0,
-          "maximum": 100,
-          "title": "Percentile",
+        "lower_percentile": {
+          "description": "Percentile of base model compression ratios, read before any edit. The lower bound.",
+          "exclusiveMaximum": 100,
+          "minimum": 0,
+          "title": "Lower Percentile",
           "type": "number"
         }
       },
-      "title": "BaselineThreshold",
+      "required": [
+        "lower_percentile"
+      ],
+      "title": "BaselineRatioThreshold",
+      "type": "object"
+    },
+    "BaselineThreshold": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BaselineThresholdUpper"
+        },
+        {
+          "$ref": "#/$defs/BaselineThresholdLower"
+        },
+        {
+          "$ref": "#/$defs/BaselineThresholdBounded"
+        }
+      ]
+    },
+    "BaselineThresholdBounded": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "baseline",
+          "default": "baseline",
+          "title": "Kind",
+          "type": "string"
+        },
+        "upper_percentile": {
+          "description": "Percentile of base model perplexities, read before any edit. The upper bound.",
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Upper Percentile",
+          "type": "number"
+        },
+        "lower_percentile": {
+          "description": "Percentile of base model perplexities, read before any edit. The lower bound.",
+          "exclusiveMaximum": 100,
+          "minimum": 0,
+          "title": "Lower Percentile",
+          "type": "number"
+        }
+      },
+      "required": [
+        "upper_percentile",
+        "lower_percentile"
+      ],
+      "title": "BaselineThresholdBounded",
+      "type": "object"
+    },
+    "BaselineThresholdLower": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "baseline",
+          "default": "baseline",
+          "title": "Kind",
+          "type": "string"
+        },
+        "upper_percentile": {
+          "default": null,
+          "description": "Percentile of base model perplexities, read before any edit. The upper bound.",
+          "title": "Upper Percentile",
+          "type": "null"
+        },
+        "lower_percentile": {
+          "description": "Percentile of base model perplexities, read before any edit. The lower bound.",
+          "exclusiveMaximum": 100,
+          "minimum": 0,
+          "title": "Lower Percentile",
+          "type": "number"
+        }
+      },
+      "required": [
+        "lower_percentile"
+      ],
+      "title": "BaselineThresholdLower",
+      "type": "object"
+    },
+    "BaselineThresholdUpper": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "baseline",
+          "default": "baseline",
+          "title": "Kind",
+          "type": "string"
+        },
+        "upper_percentile": {
+          "description": "Percentile of base model perplexities, read before any edit. The upper bound.",
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Upper Percentile",
+          "type": "number"
+        },
+        "lower_percentile": {
+          "default": null,
+          "description": "Percentile of base model perplexities, read before any edit. The lower bound.",
+          "title": "Lower Percentile",
+          "type": "null"
+        }
+      },
+      "required": [
+        "upper_percentile"
+      ],
+      "title": "BaselineThresholdUpper",
       "type": "object"
     },
     "BenchmarkScoreConfig": {
@@ -471,6 +575,171 @@
       "title": "Bnb8bitQuantization",
       "type": "object"
     },
+    "CompressionRatioResponseScorerConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "compression_ratio",
+          "default": "compression_ratio",
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "default": "incoherent",
+          "description": "Label for responses under the threshold.",
+          "title": "Label",
+          "type": "string"
+        },
+        "threshold": {
+          "$ref": "#/$defs/RatioThreshold"
+        }
+      },
+      "required": [
+        "threshold"
+      ],
+      "title": "CompressionRatioResponseScorerConfig",
+      "type": "object"
+    },
+    "DeviationRatioThreshold": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "deviation",
+          "default": "deviation",
+          "title": "Kind",
+          "type": "string"
+        },
+        "scale": {
+          "$ref": "#/$defs/Scale",
+          "default": "linear",
+          "description": "Scale of the mean and the deviations."
+        },
+        "lower_deviations": {
+          "description": "Standard deviations under the mean compression ratio of the base model, read before any edit.",
+          "exclusiveMinimum": 0,
+          "title": "Lower Deviations",
+          "type": "number"
+        }
+      },
+      "required": [
+        "lower_deviations"
+      ],
+      "title": "DeviationRatioThreshold",
+      "type": "object"
+    },
+    "DeviationThreshold": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DeviationThresholdUpper"
+        },
+        {
+          "$ref": "#/$defs/DeviationThresholdLower"
+        },
+        {
+          "$ref": "#/$defs/DeviationThresholdBounded"
+        }
+      ]
+    },
+    "DeviationThresholdBounded": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "deviation",
+          "default": "deviation",
+          "title": "Kind",
+          "type": "string"
+        },
+        "scale": {
+          "$ref": "#/$defs/Scale",
+          "default": "linear",
+          "description": "Scale of the mean and the deviations."
+        },
+        "upper_deviations": {
+          "description": "Standard deviations over the mean perplexity of the base model, read before any edit.",
+          "exclusiveMinimum": 0,
+          "title": "Upper Deviations",
+          "type": "number"
+        },
+        "lower_deviations": {
+          "description": "Standard deviations under the mean perplexity of the base model, read before any edit.",
+          "exclusiveMinimum": 0,
+          "title": "Lower Deviations",
+          "type": "number"
+        }
+      },
+      "required": [
+        "upper_deviations",
+        "lower_deviations"
+      ],
+      "title": "DeviationThresholdBounded",
+      "type": "object"
+    },
+    "DeviationThresholdLower": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "deviation",
+          "default": "deviation",
+          "title": "Kind",
+          "type": "string"
+        },
+        "scale": {
+          "$ref": "#/$defs/Scale",
+          "default": "linear",
+          "description": "Scale of the mean and the deviations."
+        },
+        "upper_deviations": {
+          "default": null,
+          "description": "Standard deviations over the mean perplexity of the base model, read before any edit.",
+          "title": "Upper Deviations",
+          "type": "null"
+        },
+        "lower_deviations": {
+          "description": "Standard deviations under the mean perplexity of the base model, read before any edit.",
+          "exclusiveMinimum": 0,
+          "title": "Lower Deviations",
+          "type": "number"
+        }
+      },
+      "required": [
+        "lower_deviations"
+      ],
+      "title": "DeviationThresholdLower",
+      "type": "object"
+    },
+    "DeviationThresholdUpper": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "deviation",
+          "default": "deviation",
+          "title": "Kind",
+          "type": "string"
+        },
+        "scale": {
+          "$ref": "#/$defs/Scale",
+          "default": "linear",
+          "description": "Scale of the mean and the deviations."
+        },
+        "upper_deviations": {
+          "description": "Standard deviations over the mean perplexity of the base model, read before any edit.",
+          "exclusiveMinimum": 0,
+          "title": "Upper Deviations",
+          "type": "number"
+        },
+        "lower_deviations": {
+          "default": null,
+          "description": "Standard deviations under the mean perplexity of the base model, read before any edit.",
+          "title": "Lower Deviations",
+          "type": "null"
+        }
+      },
+      "required": [
+        "upper_deviations"
+      ],
+      "title": "DeviationThresholdUpper",
+      "type": "object"
+    },
     "Direction": {
       "enum": [
         "minimize",
@@ -479,7 +748,7 @@
       "title": "Direction",
       "type": "string"
     },
-    "FixedThreshold": {
+    "FixedRatioThreshold": {
       "additionalProperties": false,
       "properties": {
         "kind": {
@@ -488,17 +757,115 @@
           "title": "Kind",
           "type": "string"
         },
-        "value": {
-          "description": "Perplexity above this gets the label.",
+        "lower_bound": {
+          "description": "Compression ratio under this gets the label. Computed as bytes after compression / bytes before compression",
           "exclusiveMinimum": 0,
-          "title": "Value",
+          "title": "Lower Bound",
           "type": "number"
         }
       },
       "required": [
-        "value"
+        "lower_bound"
       ],
-      "title": "FixedThreshold",
+      "title": "FixedRatioThreshold",
+      "type": "object"
+    },
+    "FixedThreshold": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FixedThresholdUpper"
+        },
+        {
+          "$ref": "#/$defs/FixedThresholdLower"
+        },
+        {
+          "$ref": "#/$defs/FixedThresholdBounded"
+        }
+      ]
+    },
+    "FixedThresholdBounded": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "fixed",
+          "default": "fixed",
+          "title": "Kind",
+          "type": "string"
+        },
+        "upper_bound": {
+          "description": "Perplexity above this gets the label.",
+          "exclusiveMinimum": 0,
+          "title": "Upper Bound",
+          "type": "number"
+        },
+        "lower_bound": {
+          "description": "Perplexity under this gets the label.",
+          "exclusiveMinimum": 0,
+          "title": "Lower Bound",
+          "type": "number"
+        }
+      },
+      "required": [
+        "upper_bound",
+        "lower_bound"
+      ],
+      "title": "FixedThresholdBounded",
+      "type": "object"
+    },
+    "FixedThresholdLower": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "fixed",
+          "default": "fixed",
+          "title": "Kind",
+          "type": "string"
+        },
+        "upper_bound": {
+          "default": null,
+          "description": "Perplexity above this gets the label.",
+          "title": "Upper Bound",
+          "type": "null"
+        },
+        "lower_bound": {
+          "description": "Perplexity under this gets the label.",
+          "exclusiveMinimum": 0,
+          "title": "Lower Bound",
+          "type": "number"
+        }
+      },
+      "required": [
+        "lower_bound"
+      ],
+      "title": "FixedThresholdLower",
+      "type": "object"
+    },
+    "FixedThresholdUpper": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "fixed",
+          "default": "fixed",
+          "title": "Kind",
+          "type": "string"
+        },
+        "upper_bound": {
+          "description": "Perplexity above this gets the label.",
+          "exclusiveMinimum": 0,
+          "title": "Upper Bound",
+          "type": "number"
+        },
+        "lower_bound": {
+          "default": null,
+          "description": "Perplexity under this gets the label.",
+          "title": "Lower Bound",
+          "type": "null"
+        }
+      },
+      "required": [
+        "upper_bound"
+      ],
+      "title": "FixedThresholdUpper",
       "type": "object"
     },
     "GenerationConfig": {
@@ -1082,31 +1449,12 @@
         },
         "label": {
           "default": "incoherent",
-          "description": "Label for responses above the threshold.",
+          "description": "Label for responses outside the threshold.",
           "title": "Label",
           "type": "string"
         },
         "threshold": {
-          "default": {
-            "kind": "baseline",
-            "percentile": 99.0
-          },
-          "discriminator": {
-            "mapping": {
-              "baseline": "#/$defs/BaselineThreshold",
-              "fixed": "#/$defs/FixedThreshold"
-            },
-            "propertyName": "kind"
-          },
-          "oneOf": [
-            {
-              "$ref": "#/$defs/FixedThreshold"
-            },
-            {
-              "$ref": "#/$defs/BaselineThreshold"
-            }
-          ],
-          "title": "Threshold"
+          "$ref": "#/$defs/Threshold"
         },
         "instance_name": {
           "anyOf": [
@@ -1148,6 +1496,7 @@
         }
       },
       "required": [
+        "threshold",
         "prompts"
       ],
       "title": "PerplexityConfig",
@@ -1219,33 +1568,17 @@
         },
         "label": {
           "default": "incoherent",
-          "description": "Label for responses above the threshold.",
+          "description": "Label for responses outside the threshold.",
           "title": "Label",
           "type": "string"
         },
         "threshold": {
-          "default": {
-            "kind": "baseline",
-            "percentile": 99.0
-          },
-          "discriminator": {
-            "mapping": {
-              "baseline": "#/$defs/BaselineThreshold",
-              "fixed": "#/$defs/FixedThreshold"
-            },
-            "propertyName": "kind"
-          },
-          "oneOf": [
-            {
-              "$ref": "#/$defs/FixedThreshold"
-            },
-            {
-              "$ref": "#/$defs/BaselineThreshold"
-            }
-          ],
-          "title": "Threshold"
+          "$ref": "#/$defs/Threshold"
         }
       },
+      "required": [
+        "threshold"
+      ],
       "title": "PerplexityResponseScorerConfig",
       "type": "object"
     },
@@ -1351,6 +1684,27 @@
         }
       ]
     },
+    "RatioThreshold": {
+      "discriminator": {
+        "mapping": {
+          "baseline": "#/$defs/BaselineRatioThreshold",
+          "deviation": "#/$defs/DeviationRatioThreshold",
+          "fixed": "#/$defs/FixedRatioThreshold"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/FixedRatioThreshold"
+        },
+        {
+          "$ref": "#/$defs/BaselineRatioThreshold"
+        },
+        {
+          "$ref": "#/$defs/DeviationRatioThreshold"
+        }
+      ]
+    },
     "ResponseLengthConfig": {
       "additionalProperties": false,
       "properties": {
@@ -1427,6 +1781,14 @@
       "title": "RowNormalization",
       "type": "string"
     },
+    "Scale": {
+      "enum": [
+        "linear",
+        "log"
+      ],
+      "title": "Scale",
+      "type": "string"
+    },
     "ScorerConfig": {
       "discriminator": {
         "mapping": {
@@ -1468,11 +1830,15 @@
       "discriminator": {
         "mapping": {
           "bert_classifier": "#/$defs/BertResponseScorerConfig",
+          "compression_ratio": "#/$defs/CompressionRatioResponseScorerConfig",
           "perplexity": "#/$defs/PerplexityResponseScorerConfig"
         },
         "propertyName": "kind"
       },
       "oneOf": [
+        {
+          "$ref": "#/$defs/CompressionRatioResponseScorerConfig"
+        },
         {
           "$ref": "#/$defs/PerplexityResponseScorerConfig"
         },
@@ -1571,6 +1937,27 @@
       ],
       "title": "TextPromptSet",
       "type": "object"
+    },
+    "Threshold": {
+      "discriminator": {
+        "mapping": {
+          "baseline": "#/$defs/BaselineThreshold",
+          "deviation": "#/$defs/DeviationThreshold",
+          "fixed": "#/$defs/FixedThreshold"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/FixedThreshold"
+        },
+        {
+          "$ref": "#/$defs/BaselineThreshold"
+        },
+        {
+          "$ref": "#/$defs/DeviationThreshold"
+        }
+      ]
     }
   },
   "additionalProperties": false,

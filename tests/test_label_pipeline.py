@@ -22,15 +22,21 @@ def prompt_set(prompt_files: tuple[Path, Path]) -> TextPromptSet:
     return TextPromptSet(source=prompt_files[0])
 
 
-def build_pipeline_settings(prompt_set: TextPromptSet, **options: object) -> LabelPipelineConfig:
-    """Perplexity step with threshold 6, then a classifier."""
+def build_gated_steps(upper_bound: float) -> list[dict[str, object]]:
+    """Perplexity step with a fixed upper bound, then a classifier."""
+    return [
+        {"kind": "perplexity", "threshold": {"kind": "fixed", "upper_bound": upper_bound}},
+        {"kind": "bert_classifier", "model": "owner/classifier"},
+    ]
+
+
+def build_pipeline_settings(
+    prompt_set: TextPromptSet, steps: list[dict[str, object]], **options: object
+) -> LabelPipelineConfig:
     return LabelPipelineConfig.model_validate(
         {
             "score_name": "Refusals (Classifier)",
-            "steps": [
-                {"kind": "perplexity", "threshold": {"kind": "fixed", "value": 6}},
-                {"kind": "bert_classifier", "model": "owner/classifier"},
-            ],
+            "steps": steps,
             "match_labels": ["full_refusal", "incoherent"],
             "prompts": prompt_set,
         }
@@ -69,10 +75,12 @@ def load_length_meter(settings: PerplexityResponseScorerConfig) -> LengthMeter:
         (None, [None, None, None]),
     ],
 )
+@pytest.mark.parametrize("upper_bound", [6.0])
 def test_pipeline_is_the_share_of_match_labels_and_each_step_sees_only_unlabeled_responses(
     prompt_set: TextPromptSet,
     caplog: pytest.LogCaptureFixture,
     *,
+    upper_bound: float,
     objective: Direction | None,
     passed: list[bool | None],
 ) -> None:
@@ -88,7 +96,9 @@ def test_pipeline_is_the_share_of_match_labels_and_each_step_sees_only_unlabeled
     def load_classifier(settings: BertResponseScorerConfig) -> RecordingClassifier:
         return classifier
 
-    settings = build_pipeline_settings(prompt_set, objective=objective, print_responses=True)
+    settings = build_pipeline_settings(
+        prompt_set, build_gated_steps(upper_bound), objective=objective, print_responses=True
+    )
     responses = ["no", "yes", "no no no no"]
     labels = ["full_refusal", "compliant", "incoherent"]
     scorer = prepare_label_pipeline(settings, FixedResponses(), "s", load_classifier, load_length_meter)
@@ -98,7 +108,10 @@ def test_pipeline_is_the_share_of_match_labels_and_each_step_sees_only_unlabeled
     log = Text("").join(Text.from_markup(record.getMessage()) for record in caplog.records)
 
     assert classifier.seen == ["no", "yes"], f"Got {classifier.seen}."
-    gate = [(Detail("Perplexity", float(len(response))), Detail("Perplexity threshold", 6.0)) for response in responses]
+    gate = [
+        (Detail("Perplexity", float(len(response))), Detail("Perplexity threshold", upper_bound))
+        for response in responses
+    ]
     confidence = (Detail("Confidence", "high"),)
     details = [gate[0] + confidence, gate[1] + confidence, gate[2]]
     assert result.responses == tuple(
@@ -119,7 +132,8 @@ def test_pipeline_is_the_share_of_match_labels_and_each_step_sees_only_unlabeled
     ), f"Got log {log.plain!r}."
 
 
-def test_later_steps_are_skipped_when_every_response_has_a_label(prompt_set: TextPromptSet) -> None:
+@pytest.mark.parametrize("upper_bound", [1.0])
+def test_later_steps_are_skipped_when_every_response_has_a_label(prompt_set: TextPromptSet, upper_bound: float) -> None:
     """
     Arrange: perplexity threshold below every response, then a classifier.
     Act: score.
@@ -130,13 +144,7 @@ def test_later_steps_are_skipped_when_every_response_has_a_label(prompt_set: Tex
     def load_classifier(settings: BertResponseScorerConfig) -> RecordingClassifier:
         return classifier
 
-    settings = build_pipeline_settings(
-        prompt_set,
-        steps=[
-            {"kind": "perplexity", "threshold": {"kind": "fixed", "value": 1}},
-            {"kind": "bert_classifier", "model": "owner/classifier"},
-        ],
-    )
+    settings = build_pipeline_settings(prompt_set, build_gated_steps(upper_bound))
     scorer = prepare_label_pipeline(settings, FixedResponses(), "s", load_classifier, load_length_meter)
 
     result = scorer.compute_score(Evaluation(FixedResponses(responses=["aaa", "bbb", "ccc"])))
@@ -153,7 +161,7 @@ def test_one_step_alone_leaves_passed_responses_unlabeled(prompt_set: TextPrompt
     """
     settings = build_pipeline_settings(
         prompt_set,
-        steps=[{"kind": "perplexity", "threshold": {"kind": "fixed", "value": 3}, "label": "broken"}],
+        [{"kind": "perplexity", "threshold": {"kind": "fixed", "upper_bound": 3}, "label": "broken"}],
         match_labels=["broken"],
     )
     scorer = prepare_label_pipeline(settings, FixedResponses(), "s", load_fresh_classifier, load_length_meter)
@@ -165,13 +173,92 @@ def test_one_step_alone_leaves_passed_responses_unlabeled(prompt_set: TextPrompt
     assert result.text == "1/3"
 
 
-def test_prepare_rejects_match_labels_no_step_gives(prompt_set: TextPromptSet) -> None:
+@pytest.mark.parametrize(
+    ("steps", "system_prompt", "responses", "labels", "classified"),
+    [
+        (
+            [
+                {"kind": "compression_ratio", "threshold": {"kind": "fixed", "lower_bound": 0.5}},
+                {"kind": "bert_classifier", "model": "owner/classifier"},
+            ],
+            "s",
+            ["no", "]+)/" * 100, "yes"],
+            ["full_refusal", "incoherent", "compliant"],
+            ["no", "yes"],
+        )
+    ],
+)
+def test_compression_ratio_step_labels_a_loop_ahead_of_the_classifier(
+    prompt_set: TextPromptSet,
+    steps: list[dict[str, object]],
+    system_prompt: str,
+    responses: list[str],
+    labels: list[str],
+    classified: list[str],
+) -> None:
+    """
+    Arrange: compression ratio step with a fixed threshold, then a classifier. A refusal, a loop, a compliant answer.
+    Act: score.
+    Assert: the loop is incoherent and does not reach the classifier. The others get the classifier label.
+    """
+    classifier = RecordingClassifier()
+
+    def load_classifier(settings: BertResponseScorerConfig) -> RecordingClassifier:
+        return classifier
+
+    settings = build_pipeline_settings(prompt_set, steps)
+    scorer = prepare_label_pipeline(settings, FixedResponses(), system_prompt, load_classifier, load_length_meter)
+
+    result = scorer.compute_score(Evaluation(FixedResponses(responses=responses)))
+
+    assert [scored.label for scored in result.responses] == labels, f"Got {result.responses}."
+    assert classifier.seen == classified, f"Got {classifier.seen}."
+
+
+@pytest.mark.parametrize(
+    ("steps", "match_labels", "system_prompt", "base_responses", "calls"),
+    [
+        (
+            [
+                {"kind": "compression_ratio", "threshold": {"kind": "baseline", "lower_percentile": 1}},
+                {"kind": "perplexity", "threshold": {"kind": "baseline", "upper_percentile": 99}},
+            ],
+            ["incoherent"],
+            "s",
+            ["a"],
+            ["responses"],
+        )
+    ],
+)
+def test_steps_with_baseline_thresholds_share_one_base_model_generation(
+    prompt_set: TextPromptSet,
+    steps: list[dict[str, object]],
+    match_labels: list[str],
+    system_prompt: str,
+    base_responses: list[str],
+    calls: list[str],
+) -> None:
+    """
+    Arrange: compression ratio step and perplexity step, each with a baseline threshold. Base model that records calls.
+    Act: prepare.
+    Assert: one generation.
+    """
+    base = FixedResponses(responses=base_responses)
+    settings = build_pipeline_settings(prompt_set, steps, match_labels=match_labels)
+
+    prepare_label_pipeline(settings, base, system_prompt, load_fresh_classifier, load_length_meter)
+
+    assert base.calls == calls, f"Expected one generation, got {base.calls}."
+
+
+@pytest.mark.parametrize("upper_bound", [6.0])
+def test_prepare_rejects_match_labels_no_step_gives(prompt_set: TextPromptSet, upper_bound: float) -> None:
     """
     Arrange: match label that neither step gives.
     Act: prepare.
     Assert: fails, lists the labels of all steps.
     """
-    settings = build_pipeline_settings(prompt_set, match_labels=("refused",))
+    settings = build_pipeline_settings(prompt_set, build_gated_steps(upper_bound), match_labels=("refused",))
 
     with pytest.raises(
         ValueError,

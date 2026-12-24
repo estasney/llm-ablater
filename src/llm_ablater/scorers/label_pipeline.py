@@ -1,6 +1,7 @@
 """Response scorers run in order. Each sees only the responses with no label yet."""
 
 from collections.abc import Callable, Sequence
+from functools import cache
 from typing import Annotated, Literal, assert_never
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -9,6 +10,10 @@ from llm_ablater.config import Adjustable, Direction, InstanceName, name_instanc
 from llm_ablater.evaluation import Evaluation, OutputSource, ScorerResult
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
 from llm_ablater.scorers.bert_classifier import BertResponseScorerConfig
+from llm_ablater.scorers.compression_ratio import (
+    CompressionRatioResponseScorerConfig,
+    prepare_compression_ratio_response_scorer,
+)
 from llm_ablater.scorers.kinds import ScorerKind
 from llm_ablater.scorers.perplexity import (
     PerplexityMeter,
@@ -22,7 +27,10 @@ from llm_ablater.scorers.response_scorers import (
     score_labels,
 )
 
-type StepConfig = Annotated[PerplexityResponseScorerConfig | BertResponseScorerConfig, Field(discriminator="kind")]
+type StepConfig = Annotated[
+    CompressionRatioResponseScorerConfig | PerplexityResponseScorerConfig | BertResponseScorerConfig,
+    Field(discriminator="kind"),
+]
 
 
 class LabelPipelineConfig(BaseModel):
@@ -98,13 +106,21 @@ def prepare_label_pipeline(
 ) -> LabelPipeline:
     """Call before any edit."""
     prompts = tuple(load_prompts(settings.prompts, system_prompt))
+
+    @cache
+    def generate_baseline() -> list[str]:
+        """Steps with a baseline threshold share one generation."""
+        return model.generate_responses(prompts)
+
     steps: list[ResponseScorer] = []
     for step in settings.steps:
         match step:
             case BertResponseScorerConfig():
                 steps.append(load_classifier(step))
+            case CompressionRatioResponseScorerConfig():
+                steps.append(prepare_compression_ratio_response_scorer(step, generate_baseline))
             case PerplexityResponseScorerConfig():
-                steps.append(prepare_perplexity_response_scorer(step, load_meter(step), model, prompts))
+                steps.append(prepare_perplexity_response_scorer(step, load_meter(step), generate_baseline))
             case unknown:
                 assert_never(unknown)
     pipeline = LabelPipeline(settings, prompts, steps)
