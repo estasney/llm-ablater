@@ -19,6 +19,7 @@ from llm_ablater.cli.deps import BackendDep, ConsoleDep, PrompterDep
 from llm_ablater.cli.menu import MenuChoices, ModelAction, run_menu
 from llm_ablater.cli.yaml_files import reading_yaml_file
 from llm_ablater.config import InlineAdjustable
+from llm_ablater.dashboard import serving_dashboard
 from llm_ablater.export import ExportKind
 from llm_ablater.run_config import RunConfig
 from llm_ablater.study import ExistingStudy
@@ -87,9 +88,16 @@ def run_command(
     output: OutputOption = None,
     export: ExportOption = None,
     max_shard_size: MaxShardSizeOption = "5GB",
+    dashboard_port: Annotated[
+        int | None,
+        typer.Option("--dashboard-port", min=0, help="Serve the Optuna dashboard on this port during the run."),
+    ] = None,
+    dashboard_host: Annotated[str, typer.Option("--dashboard-host", help="Dashboard bind address.")] = "localhost",
 ) -> None:
     choices = MenuChoices(existing, trial, additional_trials, action, output, export, max_shard_size)
-    run_menu(backend, prompter, read_run_config(config), choices)
+    run_config = read_run_config(config)
+    with serving_dashboard(run_config.storage_path, dashboard_host, dashboard_port):
+        run_menu(backend, prompter, run_config, choices)
 
 
 @app.command("export", help="Save the model of one trial. Runs any trials the study still needs first.")
