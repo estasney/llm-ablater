@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import warnings
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Annotated
 
@@ -98,7 +99,12 @@ def run_command(
 ) -> None:
     choices = MenuChoices(existing, trial, additional_trials, action, output, export, max_shard_size)
     run_config = read_run_config(config)
-    with serving_dashboard(run_config.storage_path, dashboard_host, dashboard_port):
+    dashboard = (
+        nullcontext()
+        if dashboard_port is None
+        else serving_dashboard(run_config.storage_path, dashboard_host, dashboard_port)
+    )
+    with dashboard:
         run_menu(backend, prompter, run_config, choices)
 
 

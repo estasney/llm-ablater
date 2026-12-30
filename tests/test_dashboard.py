@@ -45,16 +45,3 @@ def test_dashboard_serves_the_database_and_stops_on_exit(tmp_path: Path, caplog:
     assert caplog.messages == [f"Dashboard at http://127.0.0.1:{port}"], caplog.text
     with pytest.raises(ConnectionRefusedError):
         HTTPConnection("127.0.0.1", port, timeout=5).request("GET", "/dashboard/")
-
-
-def test_no_port_means_no_dashboard(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    """
-    Arrange: no port.
-    Act: serve.
-    Assert: nothing is created or logged.
-    """
-    with caplog.at_level(logging.INFO), serving_dashboard(tmp_path / "studies.db", "127.0.0.1", None):
-        pass
-
-    assert not list(tmp_path.iterdir()), f"Got {list(tmp_path.iterdir())}."
-    assert not caplog.records, caplog.text

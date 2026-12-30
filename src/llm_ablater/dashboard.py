@@ -9,10 +9,7 @@ from llm_ablater.study import connect_storage
 
 
 @contextmanager
-def serving_dashboard(storage_path: Path, host: str, port: int | None) -> Generator[None]:
-    if port is None:
-        yield
-        return
+def serving_dashboard(storage_path: Path, host: str, port: int) -> Generator[None]:
     command = Path(sys.executable).with_name("optuna-dashboard")
     storage_path.parent.mkdir(parents=True, exist_ok=True)
     with connect_storage(storage_path):
