@@ -1,7 +1,8 @@
 """Parameter search. Each trial edits, scores and records."""
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from dataclasses import asdict
 from enum import Enum
 from pathlib import Path
@@ -10,8 +11,7 @@ from typing import Protocol, assert_never, cast
 import optuna
 from optuna import Trial, TrialPruned
 from optuna.samplers import TPESampler
-from optuna.storages import JournalStorage
-from optuna.storages.journal import JournalFileBackend, JournalFileOpenLock
+from optuna.storages import RDBStorage
 from optuna.study import StudyDirection
 from optuna.trial import FrozenTrial, TrialState
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
@@ -54,16 +54,34 @@ def matches_stored_config(stored: str, config: RunConfig) -> bool:
     return stored_config.model_dump_json(context=ResumeCheck()) == config.model_dump_json(context=ResumeCheck())
 
 
+@contextmanager
+def connect_storage(path: Path) -> Generator[RDBStorage]:
+    storage = RDBStorage(f"sqlite:///{path}")
+    try:
+        yield storage
+    finally:
+        storage.remove_session()
+        storage.engine.dispose()
+
+
+def read_study_user_attrs(storage: RDBStorage, study_name: str) -> dict[str, object] | None:
+    try:
+        study_id = storage.get_study_id_from_name(study_name)
+    except KeyError:
+        return None
+    return storage.get_study_user_attrs(study_id)
+
+
 def read_checkpoint_status(config: RunConfig) -> CheckpointStatus | None:
     """None if there is no study."""
-    path = config.checkpoint_path
-    if not path.exists():
+    if not config.storage_path.exists():
         return None
-    storage = JournalStorage(JournalFileBackend(str(path), lock_obj=JournalFileOpenLock(str(path))))
-    match [study.user_attrs for study in storage.get_all_studies()]:
-        case []:
+    with connect_storage(config.storage_path) as storage:
+        attrs = read_study_user_attrs(storage, config.study_name)
+    match attrs:
+        case None:
             return None
-        case [{"finished": True}, *_]:
+        case {"finished": True}:
             return CheckpointStatus.finished
         case _:
             return CheckpointStatus.interrupted
@@ -86,43 +104,44 @@ class StudyResult[P: BaseModel](BaseModel):
     best: list[TrialRecord[P]]
 
 
-def open_storage(path: Path, existing: ExistingStudy, config: RunConfig) -> JournalStorage:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    lock = JournalFileOpenLock(str(path))
-    storage = JournalStorage(JournalFileBackend(str(path), lock_obj=lock))
-    studies = storage.get_all_studies()
-    if not studies:
-        return storage
-    match existing:
-        case ExistingStudy.resume:
-            if not matches_stored_config(studies[0].user_attrs["config"], config):
-                raise ValueError(f"{path} holds a study with a different config. Restart it, or use its config.")
-            return storage
-        case ExistingStudy.restart:
-            path.unlink()
-            return JournalStorage(JournalFileBackend(str(path), lock_obj=lock))
+@contextmanager
+def open_storage(config: RunConfig, existing: ExistingStudy) -> Generator[RDBStorage]:
+    config.storage_path.parent.mkdir(parents=True, exist_ok=True)
+    with connect_storage(config.storage_path) as storage:
+        match read_study_user_attrs(storage, config.study_name), existing:
+            case None, _:
+                pass
+            case {"config": str() as stored}, ExistingStudy.resume if matches_stored_config(stored, config):
+                pass
+            case _, ExistingStudy.resume:
+                raise ValueError(
+                    f"{config.storage_path} holds study {config.study_name!r} with a different config. "
+                    "Restart it, or use its config."
+                )
+            case _, ExistingStudy.restart:
+                optuna.delete_study(study_name=config.study_name, storage=storage)
+            case _, unknown:
+                assert_never(unknown)
+        yield storage
 
 
 def read_run_state(config: RunConfig, existing: ExistingStudy) -> RunState | None:
     """None means probe again."""
-    path = config.checkpoint_path
     match existing:
         case ExistingStudy.restart:
             return None
-        case ExistingStudy.resume if not path.exists():
+        case ExistingStudy.resume if not config.storage_path.exists():
             return None
         case ExistingStudy.resume:
-            storage = JournalStorage(JournalFileBackend(str(path), lock_obj=JournalFileOpenLock(str(path))))
+            with connect_storage(config.storage_path) as storage:
+                attrs = read_study_user_attrs(storage, config.study_name)
         case unknown:
             assert_never(unknown)
-    match [study.user_attrs for study in storage.get_all_studies()]:
-        case [
-            {
-                "config": str() as stored_config,
-                "run_state": {"batch_size": int() as batch_size, "response_prefix": str() as response_prefix},
-            },
-            *_,
-        ] if matches_stored_config(stored_config, config):
+    match attrs:
+        case {
+            "config": str() as stored_config,
+            "run_state": {"batch_size": int() as batch_size, "response_prefix": str() as response_prefix},
+        } if matches_stored_config(stored_config, config):
             logging.getLogger(__name__).info(
                 "Reusing the stored batch size %d and response prefix %r", batch_size, response_prefix
             )
@@ -187,83 +206,86 @@ def run_study[P: BaseModel](
     baseline = {name: Score(result.value, result.text) for name, result in baseline_results.items()}
     logger.info("Baseline scores: %s", ", ".join(f"{name}: {score.text}" for name, score in baseline.items()))
 
-    optuna.logging.set_verbosity(optuna.logging.WARNING)
-    study = optuna.create_study(
-        storage=open_storage(config.checkpoint_path, existing, config),
-        study_name="llm-ablater",
-        load_if_exists=True,
-        directions=[map_optuna_direction(scorer.objective) for scorer in objectives if scorer.objective is not None],
-        sampler=TPESampler(
-            n_startup_trials=config.study.n_startup_trials,
-            n_ei_candidates=128,
-            multivariate=True,
-            seed=config.study.seed,
-        ),
-    )
-    study.set_user_attr("config", config.model_dump_json())
-    study.set_user_attr("run_state", asdict(state))
-    study.set_user_attr("finished", value=False)
-    store.append(None, baseline_results)
-    completed = len(study.get_trials(states=(TrialState.COMPLETE,)))
-    first_trial_number = len(study.trials)
-    start = clock()
-
-    def score_trial(trial: Trial) -> tuple[float, ...]:
-        logger.info("Running trial %d of %d...", trial.number + 1, config.study.n_trials)
-        parameters = method.suggest_parameters(trial, model)
-        logger.info("* Parameters:")
-        for name, value in flatten_parameters(parameters.model_dump(mode="json")).items():
-            logger.info("  * %s = %s", name, value)
-        logger.info("* Resetting model...")
-        model.reset_adapters()
-        logger.info("* Modifying model using %s...", method.name)
-        method.apply_parameters(model, parameters)
-        logger.info("* Evaluating...")
-        results = run_scorers(scorers, model.outputs)
-        scores = {name: Score(result.value, result.text) for name, result in results.items()}
-        trial.set_user_attr("parameters", parameters.model_dump(mode="json"))
-        trial.set_user_attr("scores", {name: asdict(score) for name, score in scores.items()})
-        for name, score in scores.items():
-            logger.info("  * %s: %s (baseline %s)", name, score.text, baseline[name].text)
-        elapsed = clock() - start
-        finished = trial.number + 1 - first_trial_number
-        remaining = config.study.n_trials - completed - finished
-        logger.info("Elapsed time: %s", format_duration(elapsed))
-        if remaining > 0:
-            logger.info("Estimated remaining time: %s", format_duration(elapsed / finished * remaining))
-        for line in describe_memory(read_memory()):
-            logger.info("%s", line)
-        store.append(trial.number, results)
-        return tuple(scores[scorer.name].value for scorer in objectives)
-
-    def stop_on_interrupt(trial: Trial) -> tuple[float, ...]:
-        """Ctrl+C prunes trial. Optuna logs failed trial with traceback, pruned trial without."""
-        try:
-            return score_trial(trial)
-        except KeyboardInterrupt:
-            interrupted.append(trial.number)
-            trial.study.stop()
-            raise TrialPruned from None
-
-    interrupted: list[int] = []
-    study.optimize(stop_on_interrupt, n_trials=max(config.study.n_trials - completed, 0))
-    if interrupted:
-        raise KeyboardInterrupt
-    if len(study.get_trials(states=(TrialState.COMPLETE,))) >= config.study.n_trials:
-        study.set_user_attr("finished", value=True)
-
-    def build_record(trial: FrozenTrial) -> TrialRecord[P]:
-        scores = read_stored_scores(trial)
-        return TrialRecord[P](
-            number=trial.number,
-            parameters=method.parameters_type.model_validate(trial.user_attrs["parameters"]),
-            scores=scores,
-            summary=describe_scores(scores, baseline),
+    with open_storage(config, existing) as storage:
+        optuna.logging.set_verbosity(optuna.logging.WARNING)
+        study = optuna.create_study(
+            storage=storage,
+            study_name=config.study_name,
+            load_if_exists=True,
+            directions=[
+                map_optuna_direction(scorer.objective) for scorer in objectives if scorer.objective is not None
+            ],
+            sampler=TPESampler(
+                n_startup_trials=config.study.n_startup_trials,
+                n_ei_candidates=128,
+                multivariate=True,
+                seed=config.study.seed,
+            ),
         )
+        study.set_user_attr("config", config.model_dump_json())
+        study.set_user_attr("run_state", asdict(state))
+        study.set_user_attr("finished", value=False)
+        store.append(None, baseline_results)
+        completed = len(study.get_trials(states=(TrialState.COMPLETE,)))
+        first_trial_number = len(study.trials)
+        start = clock()
 
-    model.reset_adapters()
-    return StudyResult[P](
-        baseline=baseline,
-        trials=[build_record(trial) for trial in study.get_trials(states=(TrialState.COMPLETE,))],
-        best=[build_record(trial) for trial in study.best_trials],
-    )
+        def score_trial(trial: Trial) -> tuple[float, ...]:
+            logger.info("Running trial %d of %d...", trial.number + 1, config.study.n_trials)
+            parameters = method.suggest_parameters(trial, model)
+            logger.info("* Parameters:")
+            for name, value in flatten_parameters(parameters.model_dump(mode="json")).items():
+                logger.info("  * %s = %s", name, value)
+            logger.info("* Resetting model...")
+            model.reset_adapters()
+            logger.info("* Modifying model using %s...", method.name)
+            method.apply_parameters(model, parameters)
+            logger.info("* Evaluating...")
+            results = run_scorers(scorers, model.outputs)
+            scores = {name: Score(result.value, result.text) for name, result in results.items()}
+            trial.set_user_attr("parameters", parameters.model_dump(mode="json"))
+            trial.set_user_attr("scores", {name: asdict(score) for name, score in scores.items()})
+            for name, score in scores.items():
+                logger.info("  * %s: %s (baseline %s)", name, score.text, baseline[name].text)
+            elapsed = clock() - start
+            finished = trial.number + 1 - first_trial_number
+            remaining = config.study.n_trials - completed - finished
+            logger.info("Elapsed time: %s", format_duration(elapsed))
+            if remaining > 0:
+                logger.info("Estimated remaining time: %s", format_duration(elapsed / finished * remaining))
+            for line in describe_memory(read_memory()):
+                logger.info("%s", line)
+            store.append(trial.number, results)
+            return tuple(scores[scorer.name].value for scorer in objectives)
+
+        def stop_on_interrupt(trial: Trial) -> tuple[float, ...]:
+            """Ctrl+C prunes trial. Optuna logs failed trial with traceback, pruned trial without."""
+            try:
+                return score_trial(trial)
+            except KeyboardInterrupt:
+                interrupted.append(trial.number)
+                trial.study.stop()
+                raise TrialPruned from None
+
+        interrupted: list[int] = []
+        study.optimize(stop_on_interrupt, n_trials=max(config.study.n_trials - completed, 0))
+        if interrupted:
+            raise KeyboardInterrupt
+        if len(study.get_trials(states=(TrialState.COMPLETE,))) >= config.study.n_trials:
+            study.set_user_attr("finished", value=True)
+
+        def build_record(trial: FrozenTrial) -> TrialRecord[P]:
+            scores = read_stored_scores(trial)
+            return TrialRecord[P](
+                number=trial.number,
+                parameters=method.parameters_type.model_validate(trial.user_attrs["parameters"]),
+                scores=scores,
+                summary=describe_scores(scores, baseline),
+            )
+
+        model.reset_adapters()
+        return StudyResult[P](
+            baseline=baseline,
+            trials=[build_record(trial) for trial in study.get_trials(states=(TrialState.COMPLETE,))],
+            best=[build_record(trial) for trial in study.best_trials],
+        )

@@ -1,5 +1,6 @@
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Generator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
 from itertools import accumulate, count
@@ -8,8 +9,7 @@ from pathlib import Path
 import optuna
 import pytest
 import torch
-from optuna.storages import JournalStorage
-from optuna.storages.journal import JournalFileBackend, JournalFileOpenLock
+from optuna.storages import RDBStorage
 from optuna.trial import BaseTrial
 from pydantic import BaseModel
 from torch import Tensor
@@ -170,13 +170,19 @@ def config(
     *,
     print_responses: bool = False,
     responses_dir: Path | None = None,
+    study_name: str | None = None,
 ) -> RunConfig:
     """Prompt files are never read. The study gets model, method and scorers directly."""
     prompts = TextPromptSet(source=Path("prompts.txt"))
     return RunConfig(
         model=ModelConfig(id="owner/model"),
         study=StudyConfig(
-            n_trials=n_trials, n_startup_trials=1, seed=seed, checkpoint_dir=checkpoints, responses_dir=responses_dir
+            n_trials=n_trials,
+            n_startup_trials=1,
+            seed=seed,
+            checkpoint_dir=checkpoints,
+            responses_dir=responses_dir,
+            study_name=study_name,
         ),
         method=AbliterationConfig(good_prompts=prompts, bad_prompts=prompts),
         scorers=[
@@ -184,6 +190,16 @@ def config(
             KeywordRateConfig(prompts=prompts, print_responses=print_responses, objective=None),
         ],
     )
+
+
+@contextmanager
+def storage(checkpoints: Path) -> Generator[RDBStorage]:
+    rdb = RDBStorage(f"sqlite:///{checkpoints / 'studies.db'}")
+    try:
+        yield rdb
+    finally:
+        rdb.remove_session()
+        rdb.engine.dispose()
 
 
 def study(
@@ -195,10 +211,18 @@ def study(
     print_responses: bool = False,
     responses_dir: Path | None = None,
     echo: EchoScorer | None = None,
+    study_name: str | None = None,
 ) -> list[tuple[int, float]]:
     """Responses are stored as the config sets. `echo` adds a scorer with responses."""
     model = ShiftModel(ShiftedOutputs())
-    run_config = config(checkpoints, n_trials, seed=seed, print_responses=print_responses, responses_dir=responses_dir)
+    run_config = config(
+        checkpoints,
+        n_trials,
+        seed=seed,
+        print_responses=print_responses,
+        responses_dir=responses_dir,
+        study_name=study_name,
+    )
     result = run_study(
         run_config,
         model,
@@ -245,7 +269,7 @@ def test_study_records_each_trial_with_its_parameters_and_scores(tmp_path: Path)
     assert [trial.number for trial in result.best] == [
         min(result.trials, key=lambda trial: trial.scores["distance"].value).number
     ]
-    assert config(tmp_path, 3).checkpoint_path == tmp_path / "owner--model.jsonl"
+    assert config(tmp_path, 3).storage_path == tmp_path / "studies.db"
 
 
 def test_resume_runs_only_the_missing_trials(tmp_path: Path) -> None:
@@ -261,19 +285,52 @@ def test_resume_runs_only_the_missing_trials(tmp_path: Path) -> None:
     assert resumed == first, f"Expected the recorded trials, got {resumed}."
 
 
-def test_resume_with_another_config_fails_and_restart_replaces_the_study(tmp_path: Path) -> None:
+def test_another_config_gets_its_own_study_in_the_same_database(tmp_path: Path) -> None:
     """
-    Arrange: checkpoint, one trial.
-    Act: resume with another seed and two trials, then restart.
-    Assert: resume fails on the config. Restart records two.
+    Arrange: one-trial study.
+    Act: two trials with another seed.
+    Assert: two studies, named by model and config hash. The first keeps its one trial.
     """
     study(tmp_path, 1)
 
-    with pytest.raises(ValueError, match="different config"):
-        study(tmp_path, 2, seed=1)
-    restarted = study(tmp_path, 2, ExistingStudy.restart, seed=1)
+    other = study(tmp_path, 2, seed=1)
 
+    with storage(tmp_path) as rdb:
+        names = sorted(summary.study_name for summary in rdb.get_all_studies())
+    assert names == sorted([config(tmp_path, 1).study_name, config(tmp_path, 2, seed=1).study_name]), f"Got {names}."
+    assert all(name.startswith("owner--model-") and len(name) == len("owner--model-") + 6 for name in names), names
+    assert [number for number, _ in other] == [0, 1], f"Got trials {other}."
+    assert len(study(tmp_path, 1)) == 1, "Expected the first study untouched."
+
+
+def test_named_study_with_another_config_fails_and_restart_replaces_it(tmp_path: Path) -> None:
+    """
+    Arrange: named study, one trial.
+    Act: resume under the same name with another seed and two trials, then restart.
+    Assert: resume fails on the config. Restart records two. Only that study is in the database.
+    """
+    study(tmp_path, 1, study_name="fixed")
+
+    with pytest.raises(ValueError, match="'fixed' with a different config"):
+        study(tmp_path, 2, seed=1, study_name="fixed")
+    restarted = study(tmp_path, 2, ExistingStudy.restart, seed=1, study_name="fixed")
+
+    with storage(tmp_path) as rdb:
+        names = [summary.study_name for summary in rdb.get_all_studies()]
+    assert names == ["fixed"], f"Got {names}."
     assert [number for number, _ in restarted] == [0, 1], f"Got trials {restarted}."
+
+
+def test_study_name_ignores_adjustable_fields_and_follows_the_rest(tmp_path: Path) -> None:
+    """
+    Arrange: configs that differ in trial count, printed responses, and seed.
+    Act: read study names.
+    Assert: adjustable fields keep the name. The seed changes it.
+    """
+    base = config(tmp_path, 1).study_name
+
+    assert config(tmp_path, 5, print_responses=True).study_name == base
+    assert config(tmp_path, 1, seed=1).study_name != base
 
 
 def test_resume_reads_the_stored_run_state(tmp_path: Path) -> None:
@@ -314,12 +371,11 @@ def test_checkpoint_status_tells_finished_from_interrupted(tmp_path: Path) -> No
     Act: read status before, after, and after marking unfinished.
     Assert: None, finished, interrupted.
     """
-    path = config(tmp_path, 1).checkpoint_path
     absent = read_checkpoint_status(config(tmp_path, 1))
     study(tmp_path, 1)
     finished = read_checkpoint_status(config(tmp_path, 1))
-    storage = JournalStorage(JournalFileBackend(str(path), lock_obj=JournalFileOpenLock(str(path))))
-    optuna.load_study(study_name="llm-ablater", storage=storage).set_user_attr("finished", value=False)
+    with storage(tmp_path) as rdb:
+        optuna.load_study(study_name=config(tmp_path, 1).study_name, storage=rdb).set_user_attr("finished", value=False)
     interrupted = read_checkpoint_status(config(tmp_path, 1))
 
     assert (absent, finished, interrupted) == (None, CheckpointStatus.finished, CheckpointStatus.interrupted)
@@ -346,10 +402,9 @@ def test_resume_accepts_a_stored_config_that_holds_adjustable_fields(tmp_path: P
     Assert: gives the stored state.
     """
     study(tmp_path, 1)
-    path = config(tmp_path, 1).checkpoint_path
-    storage = JournalStorage(JournalFileBackend(str(path), lock_obj=JournalFileOpenLock(str(path))))
     stored = config(tmp_path, 1).model_dump_json(exclude={"study": {"n_trials"}})
-    storage.set_study_user_attr(storage.get_study_id_from_name("llm-ablater"), "config", stored)
+    with storage(tmp_path) as rdb:
+        rdb.set_study_user_attr(rdb.get_study_id_from_name(config(tmp_path, 1).study_name), "config", stored)
 
     resumed = read_run_state(config(tmp_path, 1, print_responses=True), ExistingStudy.resume)
 
@@ -491,19 +546,18 @@ def test_resume_of_a_checkpoint_with_float_scores_asks_for_a_restart(
     Assert: raises and asks for a restart.
     """
     study(tmp_path, completed_trials)
-    path = config(tmp_path, completed_trials).checkpoint_path
-    storage = JournalStorage(JournalFileBackend(str(path), lock_obj=JournalFileOpenLock(str(path))))
-    optuna.load_study(study_name="llm-ablater", storage=storage).add_trial(
-        optuna.trial.create_trial(
-            params={"amount": amount},
-            distributions={"amount": optuna.distributions.FloatDistribution(0.0, 1.0)},
-            value=stored_distance,
-            user_attrs={
-                "parameters": {"amount": amount},
-                "scores": {"distance": stored_distance, "reported": stored_reported},
-            },
+    with storage(tmp_path) as rdb:
+        optuna.load_study(study_name=config(tmp_path, completed_trials).study_name, storage=rdb).add_trial(
+            optuna.trial.create_trial(
+                params={"amount": amount},
+                distributions={"amount": optuna.distributions.FloatDistribution(0.0, 1.0)},
+                value=stored_distance,
+                user_attrs={
+                    "parameters": {"amount": amount},
+                    "scores": {"distance": stored_distance, "reported": stored_reported},
+                },
+            )
         )
-    )
 
     with pytest.raises(ValueError, match="older version"):
         study(tmp_path, completed_trials + 1)
@@ -521,7 +575,7 @@ def test_study_without_a_responses_folder_stores_no_responses(tmp_path: Path) ->
     """
     study(tmp_path, 2, echo=EchoScorer())
 
-    assert [path.name for path in tmp_path.iterdir()] == ["owner--model.jsonl"], f"Got {list(tmp_path.iterdir())}."
+    assert [path.name for path in tmp_path.iterdir()] == ["studies.db"], f"Got {list(tmp_path.iterdir())}."
 
 
 def test_study_stores_baseline_and_trial_responses_by_scorer_and_prompt(tmp_path: Path) -> None:

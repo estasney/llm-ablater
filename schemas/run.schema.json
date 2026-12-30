@@ -1874,6 +1874,20 @@
           "title": "Checkpoint Dir",
           "type": "string"
         },
+        "study_name": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Study name in the database. None uses model and config hash.",
+          "title": "Study Name"
+        },
         "responses_dir": {
           "anyOf": [
             {
@@ -2031,6 +2045,7 @@
         "n_startup_trials": 30,
         "seed": 0,
         "checkpoint_dir": "checkpoints",
+        "study_name": null,
         "responses_dir": null,
         "responses_file": null
       }

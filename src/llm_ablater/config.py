@@ -119,6 +119,9 @@ class StudyConfig(BaseModel):
     n_startup_trials: NonNegativeInt = Field(default=30, description="Random trials before TPE.")
     seed: int = 0
     checkpoint_dir: Path = Path("checkpoints")
+    study_name: str | None = Field(
+        default=None, min_length=1, description="Study name in the database. None uses model and config hash."
+    )
     responses_dir: Adjustable[Path | None] = Field(
         default=None,
         description="Folder for scored responses, JSONL file per model.",

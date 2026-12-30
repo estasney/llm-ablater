@@ -1,9 +1,10 @@
+import hashlib
 from pathlib import Path
 from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from llm_ablater.config import GenerationConfig, ModelConfig, StudyConfig
+from llm_ablater.config import GenerationConfig, ModelConfig, ResumeCheck, StudyConfig
 from llm_ablater.methods.abliteration import AbliterationConfig
 from llm_ablater.methods.ara import AraConfig
 from llm_ablater.probe import ProbeConfig
@@ -41,14 +42,24 @@ class RunConfig(BaseModel):
     scorers: list[ScorerConfig] = Field(min_length=1)
 
     @property
-    def model_file_name(self) -> str:
+    def model_name(self) -> str:
         """Characters other than letters, digits, `_` and `-` become `--`."""
-        name = "".join(character if character.isalnum() or character in "_-" else "--" for character in self.model.id)
-        return f"{name}.jsonl"
+        return "".join(character if character.isalnum() or character in "_-" else "--" for character in self.model.id)
 
     @property
-    def checkpoint_path(self) -> Path:
-        return self.study.checkpoint_dir / self.model_file_name
+    def model_file_name(self) -> str:
+        return f"{self.model_name}.jsonl"
+
+    @property
+    def storage_path(self) -> Path:
+        return self.study.checkpoint_dir / "studies.db"
+
+    @property
+    def study_name(self) -> str:
+        if self.study.study_name is not None:
+            return self.study.study_name
+        digest = hashlib.sha256(self.model_dump_json(context=ResumeCheck()).encode()).hexdigest()
+        return f"{self.model_name}-{digest[:6]}"
 
     @model_validator(mode="after")
     def require_unique_instances(self) -> Self:

@@ -21,6 +21,7 @@ dependencies = [
     "hqq>=0.2.8.post1,<0.3.0",
     "huggingface-hub>=2.6.0,<3.0.0",
     "optuna>=5.0,<6.0.0",
+    "optuna-dashboard>=0.21.0,<0.22.0",
     "peft>=0.21,<1.0.0",
     "psutil>=7.2.2,<8.0.0",
     "pydantic>=2.14,<3.0.0",
