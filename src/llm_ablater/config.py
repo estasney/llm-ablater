@@ -120,7 +120,7 @@ class StudyConfig(BaseModel):
     seed: int = 0
     checkpoint_dir: Path = Path("checkpoints")
     study_name: str | None = Field(
-        default=None, description="Study name in the database. None uses model and config hash."
+        default=None, min_length=1, description="Study name in the database. None uses model and config hash."
     )
     responses_dir: Adjustable[Path | None] = Field(
         default=None,

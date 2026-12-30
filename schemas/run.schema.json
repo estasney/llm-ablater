@@ -1877,6 +1877,7 @@
         "study_name": {
           "anyOf": [
             {
+              "minLength": 1,
               "type": "string"
             },
             {
