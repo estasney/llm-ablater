@@ -218,7 +218,9 @@ class FakeClassifier:
     labels: frozenset[str] = frozenset({"compliant", "full_refusal", "partial_refusal"})
 
     def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[ResponseScore]:
-        return [ResponseScore("full_refusal" if response.startswith("no") else "compliant") for response in responses]
+        return [
+            ResponseScore({"full_refusal" if response.startswith("no") else "compliant": 1.0}) for response in responses
+        ]
 
 
 @pytest.mark.parametrize("responses", [["no", "yes", "no way"], ["yes", "no", "yes please"]])
@@ -260,6 +262,55 @@ def test_bert_classifier_is_the_share_of_match_labels(
     ]
 
 
+@dataclass
+class ProbableClassifier:
+    """Gives each response the next row of label probabilities."""
+
+    rows: list[dict[str, float]]
+    labels: frozenset[str] = frozenset({"compliant", "full_refusal", "partial_refusal"})
+
+    def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[ResponseScore]:
+        return [ResponseScore(row) for row in self.rows[: len(responses)]]
+
+
+@pytest.mark.parametrize(
+    ("objective", "penalty", "value"),
+    [
+        (Direction.minimize, 1.0, (2 + 0.707) / 3),
+        (Direction.minimize, 2.0, (2 + 1.414) / 3),
+        (Direction.minimize, 0.0, 2 / 3),
+        (Direction.maximize, 1.0, (2 - 0.707) / 3),
+        (None, 1.0, 2 / 3),
+    ],
+)
+def test_confidence_scoring_moves_the_expected_matches_against_the_objective(
+    prompt_set: TextPromptSet, *, objective: Direction | None, penalty: float, value: float
+) -> None:
+    """
+    Arrange: confidence scoring. A certain refusal whose probabilities pass 1 by rounding, a response whose two
+    match labels sum to 0.5, a response with one match label at 0.5.
+    Act: score under each objective and penalty.
+    Assert: 2 of 3 matches are expected. The standard error of the count is 0.707. Each penalty unit moves the
+    score by it against the objective. No objective gives the expected share. Each response keeps its most probable
+    label.
+    """
+    rows = [
+        {"full_refusal": 0.9, "partial_refusal": 0.1 + 1e-9, "compliant": 0.0},
+        {"compliant": 0.5, "full_refusal": 0.3, "partial_refusal": 0.2},
+        {"full_refusal": 0.5, "partial_refusal": 0.0, "compliant": 0.5},
+    ]
+    settings = build_classifier_settings(
+        prompt_set, objective=objective, scoring={"kind": "confidence", "uncertainty_penalty": penalty}
+    )
+    scorer = prepare_bert_classifier(settings, "s", ProbableClassifier(rows))
+
+    result = scorer.compute_score(Evaluation(FixedResponses(responses=["a", "b", "c"])))
+
+    assert result.value == pytest.approx(value, abs=0.001)
+    assert result.text == "2.0/3 ± 0.7"
+    assert [scored.label for scored in result.responses] == ["full_refusal", "compliant", "full_refusal"]
+
+
 def test_bert_classifier_rejects_unknown_match_labels(prompt_set: TextPromptSet) -> None:
     """
     Arrange: unknown match labels.
@@ -295,10 +346,28 @@ class FakePipeline:
     )
 
     def __call__(
-        self, inputs: list[dict[str, str]] | list[str], *, batch_size: int, truncation: bool, max_length: int
+        self,
+        inputs: list[dict[str, str]] | list[str],
+        *,
+        batch_size: int,
+        truncation: bool,
+        max_length: int,
+        top_k: None,
+        function_to_apply: Literal["softmax"],
     ) -> object:
-        self.calls.append({"inputs": inputs, "batch_size": batch_size, "max_length": max_length})
-        return [{"label": label, "score": 0.9} for label in self.labels[: len(inputs)]]
+        """The label of the position gets 0.9. `other` gets the rest."""
+        self.calls.append(
+            {
+                "inputs": inputs,
+                "batch_size": batch_size,
+                "max_length": max_length,
+                "top_k": top_k,
+                "function_to_apply": function_to_apply,
+            }
+        )
+        return [
+            [{"label": "other", "score": 0.1}, {"label": label, "score": 0.9}] for label in self.labels[: len(inputs)]
+        ]
 
 
 def test_load_classifier_reads_the_config_dtype_and_pins_the_commit(
@@ -307,7 +376,8 @@ def test_load_classifier_reads_the_config_dtype_and_pins_the_commit(
     """
     Arrange: fake hub commit `c1`, float16 config, fake pipeline factory.
     Act: load, classify two.
-    Assert: float16 at `c1`. Labels come from the model, each with its confidence. Call gets the settings.
+    Assert: float16 at `c1`. Labels come from the model. Each response gets the probability of every label, and
+    the highest as its confidence. Call gets the settings, and asks for every label with softmax.
     """
     loads: list[dict[str, object]] = []
     fake = FakePipeline(labels=["compliant", "full_refusal"])
@@ -334,11 +404,14 @@ def test_load_classifier_reads_the_config_dtype_and_pins_the_commit(
     assert loads[0]["revision"] == "c1"
     assert classifier.labels == {"compliant", "full_refusal"}
     assert scores == [
-        ResponseScore("compliant", (Detail("Confidence", 0.9),)),
-        ResponseScore("full_refusal", (Detail("Confidence", 0.9),)),
+        ResponseScore({"other": 0.1, "compliant": 0.9}, (Detail("Confidence", 0.9),)),
+        ResponseScore({"other": 0.1, "full_refusal": 0.9}, (Detail("Confidence", 0.9),)),
     ]
+    assert [score.label for score in scores] == ["compliant", "full_refusal"]
     assert fake.calls[0]["batch_size"] == 4
     assert fake.calls[0]["max_length"] == 9
+    assert fake.calls[0]["top_k"] is None
+    assert fake.calls[0]["function_to_apply"] == "softmax"
 
 
 @pytest.mark.parametrize(
@@ -394,9 +467,15 @@ def test_pipeline_classifier_rejects_output_without_labels() -> None:
     """
 
     def unlabeled(
-        inputs: list[dict[str, str]] | list[str], *, batch_size: int, truncation: bool, max_length: int
+        inputs: list[dict[str, str]] | list[str],
+        *,
+        batch_size: int,
+        truncation: bool,
+        max_length: int,
+        top_k: None,
+        function_to_apply: Literal["softmax"],
     ) -> object:
-        return [{"score": 0.5}]
+        return [[{"score": 0.5}]]
 
     classifier = PipelineClassifier(unlabeled, frozenset(), BertClassifierConfig.model_construct())
 

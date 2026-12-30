@@ -21,8 +21,10 @@ from llm_ablater.scorers.perplexity import (
     prepare_perplexity_response_scorer,
 )
 from llm_ablater.scorers.response_scorers import (
+    LabelScoring,
     ResponseScore,
     ResponseScorer,
+    Scoring,
     reject_unknown_match_labels,
     score_labels,
 )
@@ -46,6 +48,10 @@ class LabelPipelineConfig(BaseModel):
     )
     match_labels: tuple[str, ...] = Field(
         description="Labels that count as a match.", examples=[("full_refusal", "partial_refusal", "incoherent")]
+    )
+    scoring: Scoring = Field(
+        default_factory=LabelScoring,
+        description="`label` counts matches. `confidence` sums match probabilities.",
     )
     print_responses: Adjustable[bool] = Field(default=False, description="Log pairs with labels.")
     objective: Direction | None = Direction.minimize
@@ -73,7 +79,7 @@ class LabelPipeline:
 
     def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[ResponseScore]:
         """The first label a response gets stays. Details of every step it went through are kept."""
-        scores = [ResponseScore(None)] * len(responses)
+        scores = [ResponseScore({})] * len(responses)
         for step in self.steps:
             unlabeled = [index for index, score in enumerate(scores) if score.label is None]
             if not unlabeled:
@@ -82,7 +88,7 @@ class LabelPipeline:
                 [prompts[index] for index in unlabeled], [responses[index] for index in unlabeled]
             )
             for index, score in zip(unlabeled, given, strict=True):
-                scores[index] = ResponseScore(score.label, scores[index].details + score.details)
+                scores[index] = ResponseScore(score.probabilities, scores[index].details + score.details)
         return scores
 
     def compute_score(self, evaluation: Evaluation) -> ScorerResult:
@@ -93,6 +99,7 @@ class LabelPipeline:
             self.score_responses(self.prompts, responses),
             self.settings.match_labels,
             self.settings.objective,
+            self.settings.scoring,
             print_responses=self.settings.print_responses,
         )
 

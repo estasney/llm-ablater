@@ -18,6 +18,11 @@ class ThresholdKind(StrEnum):
     deviation = "deviation"
 
 
+class ScoringKind(StrEnum):
+    label = "label"
+    confidence = "confidence"
+
+
 class Scale(StrEnum):
     linear = "linear"
     log = "log"

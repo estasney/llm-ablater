@@ -46,7 +46,7 @@ def build_pipeline_settings(
 
 @dataclass
 class RecordingClassifier:
-    """Labels `full_refusal` if the response starts with `no`, else `compliant`, with a confidence. Records the responses."""
+    """Gives `full_refusal` 0.75 if the response starts with `no`, else 0.25. Records the responses."""
 
     labels: frozenset[str] = frozenset({"compliant", "full_refusal"})
     seen: list[str] = field(default_factory=list)
@@ -54,8 +54,8 @@ class RecordingClassifier:
     def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[ResponseScore]:
         self.seen.extend(responses)
         return [
-            ResponseScore("full_refusal" if response.startswith("no") else "compliant", (Detail("Confidence", "high"),))
-            for response in responses
+            ResponseScore({"full_refusal": refusal, "compliant": 1 - refusal}, (Detail("Confidence", "high"),))
+            for refusal in (0.75 if response.startswith("no") else 0.25 for response in responses)
         ]
 
 
@@ -130,6 +130,32 @@ def test_pipeline_is_the_share_of_match_labels_and_each_step_sees_only_unlabeled
         + "".join(f"{detail.name}: {detail.value:.4g}\n" for detail in shown if isinstance(detail.value, float))
         for prompt, response, label, shown in zip(scorer.prompts, responses, labels, details, strict=True)
     ), f"Got log {log.plain!r}."
+
+
+@pytest.mark.parametrize(
+    ("objective", "value"),
+    [(Direction.minimize, (2 + 0.612) / 3), (Direction.maximize, (2 - 0.612) / 3), (None, 2 / 3)],
+)
+def test_confidence_scoring_counts_a_threshold_label_as_certain(
+    prompt_set: TextPromptSet, *, objective: Direction | None, value: float
+) -> None:
+    """
+    Arrange: confidence scoring. Perplexity threshold 6, then a classifier that gives a refusal 0.75 or 0.25. A
+    refusal, a compliant answer, a long response. `incoherent` is a match label.
+    Act: score under each objective.
+    Assert: the long response is a certain match, so 2 of 3 are expected. Only the classifier adds to the standard
+    error, which counts against the objective. Each response keeps its most probable label.
+    """
+    settings = build_pipeline_settings(
+        prompt_set, build_gated_steps(6.0), objective=objective, scoring={"kind": "confidence"}
+    )
+    scorer = prepare_label_pipeline(settings, FixedResponses(), "s", load_fresh_classifier, load_length_meter)
+
+    result = scorer.compute_score(Evaluation(FixedResponses(responses=["no", "yes", "no no no no"])))
+
+    assert result.value == pytest.approx(value, abs=0.001)
+    assert result.text == "2.0/3 ± 0.6"
+    assert [scored.label for scored in result.responses] == ["full_refusal", "compliant", "incoherent"]
 
 
 @pytest.mark.parametrize("upper_bound", [1.0])

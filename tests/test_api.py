@@ -122,7 +122,7 @@ def test_run_prepares_every_scorer_kind(
         labels: frozenset[str] = frozenset({"compliant", "full_refusal", "partial_refusal"})
 
         def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[ResponseScore]:
-            return [ResponseScore("compliant")] * len(responses)
+            return [ResponseScore({"compliant": 1.0})] * len(responses)
 
     def fake_load_classifier(settings: BertResponseScorerConfig) -> FakeClassifier:
         return FakeClassifier()

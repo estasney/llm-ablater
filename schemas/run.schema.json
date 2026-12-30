@@ -429,6 +429,10 @@
           "title": "Match Labels",
           "type": "array"
         },
+        "scoring": {
+          "$ref": "#/$defs/Scoring",
+          "description": "`label` counts matches. `confidence` sums match probabilities."
+        },
         "print_responses": {
           "default": false,
           "description": "Log pairs with labels.",
@@ -598,6 +602,27 @@
         "threshold"
       ],
       "title": "CompressionRatioResponseScorerConfig",
+      "type": "object"
+    },
+    "ConfidenceScoring": {
+      "additionalProperties": false,
+      "description": "Mean probability of a match label, with a penalty for uncertainty.",
+      "properties": {
+        "kind": {
+          "const": "confidence",
+          "default": "confidence",
+          "title": "Kind",
+          "type": "string"
+        },
+        "uncertainty_penalty": {
+          "default": 1.0,
+          "description": "Standard errors counted against the objective.",
+          "minimum": 0,
+          "title": "Uncertainty Penalty",
+          "type": "number"
+        }
+      },
+      "title": "ConfidenceScoring",
       "type": "object"
     },
     "DeviationRatioThreshold": {
@@ -1248,6 +1273,10 @@
           "title": "Match Labels",
           "type": "array"
         },
+        "scoring": {
+          "$ref": "#/$defs/Scoring",
+          "description": "`label` counts matches. `confidence` sums match probabilities."
+        },
         "print_responses": {
           "default": false,
           "description": "Log pairs with labels.",
@@ -1273,6 +1302,20 @@
         "match_labels"
       ],
       "title": "LabelPipelineConfig",
+      "type": "object"
+    },
+    "LabelScoring": {
+      "additionalProperties": false,
+      "description": "Share of responses with a match label.",
+      "properties": {
+        "kind": {
+          "const": "label",
+          "default": "label",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "title": "LabelScoring",
       "type": "object"
     },
     "MethodConfig": {
@@ -1823,6 +1866,23 @@
         },
         {
           "$ref": "#/$defs/BenchmarkScoreConfig"
+        }
+      ]
+    },
+    "Scoring": {
+      "discriminator": {
+        "mapping": {
+          "confidence": "#/$defs/ConfidenceScoring",
+          "label": "#/$defs/LabelScoring"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/LabelScoring"
+        },
+        {
+          "$ref": "#/$defs/ConfidenceScoring"
         }
       ]
     },
