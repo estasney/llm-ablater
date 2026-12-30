@@ -56,7 +56,6 @@ def matches_stored_config(stored: str, config: RunConfig) -> bool:
 
 @contextmanager
 def connect_storage(path: Path) -> Generator[RDBStorage]:
-    """Closes the database connections on exit."""
     storage = RDBStorage(f"sqlite:///{path}")
     try:
         yield storage
@@ -66,7 +65,6 @@ def connect_storage(path: Path) -> Generator[RDBStorage]:
 
 
 def read_study_user_attrs(storage: RDBStorage, study_name: str) -> dict[str, object] | None:
-    """None if the database holds no study of that name."""
     try:
         study_id = storage.get_study_id_from_name(study_name)
     except KeyError:
@@ -108,7 +106,6 @@ class StudyResult[P: BaseModel](BaseModel):
 
 @contextmanager
 def open_storage(config: RunConfig, existing: ExistingStudy) -> Generator[RDBStorage]:
-    """Storage ready for `create_study` with `load_if_exists`. A restart deletes the named study."""
     config.storage_path.parent.mkdir(parents=True, exist_ok=True)
     with connect_storage(config.storage_path) as storage:
         match read_study_user_attrs(storage, config.study_name), existing:

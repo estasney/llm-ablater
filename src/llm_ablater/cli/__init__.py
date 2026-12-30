@@ -90,7 +90,7 @@ def run_command(
     max_shard_size: MaxShardSizeOption = "5GB",
     dashboard_port: Annotated[
         int | None,
-        typer.Option("--dashboard-port", min=0, help="Serve the Optuna dashboard on this port during the run."),
+        typer.Option("--dashboard-port", min=1, help="Serve the Optuna dashboard on this port during the run."),
     ] = None,
     dashboard_host: Annotated[str, typer.Option("--dashboard-host", help="Dashboard bind address.")] = "localhost",
 ) -> None:

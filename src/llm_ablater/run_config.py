@@ -52,12 +52,10 @@ class RunConfig(BaseModel):
 
     @property
     def storage_path(self) -> Path:
-        """One SQLite database holds every study."""
         return self.study.checkpoint_dir / "studies.db"
 
     @property
     def study_name(self) -> str:
-        """The configured name, or the model name and six hex characters of the resume-check config hash."""
         if self.study.study_name is not None:
             return self.study.study_name
         digest = hashlib.sha256(self.model_dump_json(context=ResumeCheck()).encode()).hexdigest()
