@@ -15,7 +15,7 @@ from llm_ablater.evaluation import Detail, Evaluation, OutputSource, ScorerResul
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
 from llm_ablater.scorers.baseline import DeviationFit, fit_baseline, fit_deviation, measure_at_deviations
 from llm_ablater.scorers.kinds import Scale, ScorerKind, ThresholdKind
-from llm_ablater.scorers.response_scorers import ResponseScore, score_labels
+from llm_ablater.scorers.response_scorers import LabelScoring, ResponseScore, score_labels
 
 
 class FixedThresholdUpper(BaseModel):
@@ -306,7 +306,7 @@ class PerplexityResponseScorer:
                 )
             case unknown:
                 assert_never(unknown)
-        return ResponseScore(self.settings.label if outside else None, details)
+        return ResponseScore({self.settings.label: 1.0} if outside else None, details)
 
 
 def fit_upper_percentile(baseline: Sequence[float], percentile: float) -> float:
@@ -442,6 +442,7 @@ class Perplexity:
             self.response_scorer.score_responses(self.prompts, responses),
             self.response_scorer.labels,
             self.settings.objective,
+            LabelScoring(),
             print_responses=self.settings.print_responses,
         )
 

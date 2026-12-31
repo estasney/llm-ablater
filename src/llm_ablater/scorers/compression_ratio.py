@@ -74,7 +74,7 @@ class CompressionRatioResponseScorer:
     def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[ResponseScore]:
         return [
             ResponseScore(
-                self.settings.label if ratio < self.threshold else None,
+                {self.settings.label: 1.0} if ratio < self.threshold else None,
                 (Detail("Compression ratio", ratio), Detail("Compression ratio threshold", self.threshold)),
             )
             for ratio in map(compute_compression_ratio, responses)

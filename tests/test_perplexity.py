@@ -184,7 +184,7 @@ def test_baseline_threshold_is_the_percentile_of_base_model_perplexities(caplog:
     )
     assert response_scorer.score_responses(prompts[:2], ["yes", "yess"]) == [
         ResponseScore(None, (Detail("Perplexity", 3.0), Detail("Perplexity threshold", 3.0))),
-        ResponseScore("incoherent", (Detail("Perplexity", 4.0), Detail("Perplexity threshold", 3.0))),
+        ResponseScore({"incoherent": 1.0}, (Detail("Perplexity", 4.0), Detail("Perplexity threshold", 3.0))),
     ]
 
 
@@ -214,12 +214,12 @@ def test_fixed_threshold_needs_no_base_model_responses(threshold: FixedThreshold
 
 
 @pytest.mark.parametrize(
-    ("threshold", "response", "label", "bounds"),
+    ("threshold", "response", "probabilities", "bounds"),
     [
         pytest.param(
             FixedThresholdLower(lower_bound=2),
             "y",
-            "incoherent",
+            {"incoherent": 1.0},
             (Detail("Perplexity lower threshold", 2.0),),
             id="under a lower bound",
         ),
@@ -233,7 +233,7 @@ def test_fixed_threshold_needs_no_base_model_responses(threshold: FixedThreshold
         pytest.param(
             FixedThresholdBounded(upper_bound=4, lower_bound=2),
             "y",
-            "incoherent",
+            {"incoherent": 1.0},
             (Detail("Perplexity threshold", 4.0), Detail("Perplexity lower threshold", 2.0)),
             id="under both bounds",
         ),
@@ -247,19 +247,24 @@ def test_fixed_threshold_needs_no_base_model_responses(threshold: FixedThreshold
         pytest.param(
             FixedThresholdBounded(upper_bound=4, lower_bound=2),
             "yesss",
-            "incoherent",
+            {"incoherent": 1.0},
             (Detail("Perplexity threshold", 4.0), Detail("Perplexity lower threshold", 2.0)),
             id="over both bounds",
         ),
     ],
 )
 def test_response_outside_the_bounds_gets_the_label(
-    prompt: Prompt, threshold: FixedThreshold, response: str, label: str | None, bounds: tuple[Detail, ...]
+    prompt: Prompt,
+    threshold: FixedThreshold,
+    response: str,
+    probabilities: dict[str, float] | None,
+    bounds: tuple[Detail, ...],
 ) -> None:
     """
     Arrange: perplexity is response length. Fixed threshold with a lower bound, with or with no upper bound.
     Act: score one response.
-    Assert: the label under the lower bound or over the upper bound. The score holds the perplexity and each bound.
+    Assert: the label is certain under the lower bound or over the upper bound. No label between them. The score
+    holds the perplexity and each bound.
     """
     response_scorer = PerplexityResponseScorer(
         PerplexityResponseScorerConfig(threshold=threshold), LengthMeter(), threshold
@@ -267,7 +272,7 @@ def test_response_outside_the_bounds_gets_the_label(
 
     scores = response_scorer.score_responses([prompt], [response])
 
-    expected = [ResponseScore(label, (Detail("Perplexity", float(len(response))), *bounds))]
+    expected = [ResponseScore(probabilities, (Detail("Perplexity", float(len(response))), *bounds))]
     assert scores == expected, f"Expected {expected}, got {scores}."
 
 

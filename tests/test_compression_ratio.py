@@ -58,19 +58,19 @@ def test_compression_ratio_of_an_empty_response_is_infinite(response: str, expec
 
 
 @pytest.mark.parametrize(
-    ("lower_bound", "response", "label"),
+    ("lower_bound", "response", "probabilities"),
     [
-        pytest.param(0.5, "]+)/" * 100, "incoherent", id="loop"),
+        pytest.param(0.5, "]+)/" * 100, {"incoherent": 1.0}, id="loop"),
         pytest.param(0.5, "The tribunal ruled in 2016 that the claim had no legal basis.", None, id="sentence"),
     ],
 )
 def test_response_under_the_lower_bound_gets_the_label(
-    prompt: Prompt, lower_bound: float, response: str, label: str | None
+    prompt: Prompt, lower_bound: float, response: str, probabilities: dict[str, float] | None
 ) -> None:
     """
     Arrange: fixed lower bound. A loop or a sentence.
     Act: score the response.
-    Assert: the loop gets the label. The sentence does not. The score holds ratio and threshold.
+    Assert: the loop gets the label, certain. The sentence gets none. The score holds ratio and threshold.
     """
     response_scorer = CompressionRatioResponseScorer(
         CompressionRatioResponseScorerConfig(threshold=FixedRatioThreshold(lower_bound=lower_bound)), lower_bound
@@ -80,7 +80,7 @@ def test_response_under_the_lower_bound_gets_the_label(
 
     expected = [
         ResponseScore(
-            label,
+            probabilities,
             (
                 Detail("Compression ratio", compute_compression_ratio(response)),
                 Detail("Compression ratio threshold", lower_bound),

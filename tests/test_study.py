@@ -123,6 +123,7 @@ class DistanceScorer:
 class ReportedScorer:
     value: float = 1.0
     text: str = "one"
+    standard_error: float | None = None
 
     @property
     def name(self) -> str:
@@ -133,7 +134,7 @@ class ReportedScorer:
         return None
 
     def compute_score(self, evaluation: Evaluation) -> ScorerResult:
-        return ScorerResult(value=self.value, text=self.text)
+        return ScorerResult(value=self.value, text=self.text, standard_error=self.standard_error)
 
 
 @dataclass(frozen=True)
@@ -270,6 +271,36 @@ def test_study_records_each_trial_with_its_parameters_and_scores(tmp_path: Path)
         min(result.trials, key=lambda trial: trial.scores["distance"].value).number
     ]
     assert config(tmp_path, 3).storage_path == tmp_path / "studies.db"
+
+
+def test_study_stores_a_standard_error_only_for_a_score_that_has_one(tmp_path: Path) -> None:
+    """
+    Arrange: one scorer with no standard error, one with 0.25.
+    Act: two trials.
+    Assert: each trial records the standard error with its score, and holds it as its own attribute. The other
+    score has none.
+    """
+    model = ShiftModel(ShiftedOutputs())
+
+    result = run_study(
+        config(tmp_path, 2),
+        model,
+        ShiftMethod(model),
+        [DistanceScorer(), ReportedScorer(standard_error=0.25)],
+        RunState(batch_size=4, response_prefix="P"),
+        ExistingStudy.resume,
+        count().__next__,
+        partial(MemoryUsage, resident=0, gpu=None),
+        NoResponseStore(),
+    )
+
+    assert result.baseline["reported"].standard_error == 0.25
+    assert [trial.scores["reported"].standard_error for trial in result.trials] == [0.25, 0.25]
+    assert [trial.scores["distance"].standard_error for trial in result.trials] == [None, None]
+    with storage(tmp_path) as rdb:
+        stored = optuna.load_study(study_name=config(tmp_path, 2).study_name, storage=rdb).trials
+    assert [trial.user_attrs["reported standard error"] for trial in stored] == [0.25, 0.25]
+    assert all("distance standard error" not in trial.user_attrs for trial in stored)
 
 
 def test_resume_runs_only_the_missing_trials(tmp_path: Path) -> None:

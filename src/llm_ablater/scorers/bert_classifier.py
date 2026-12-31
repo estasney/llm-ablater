@@ -16,8 +16,10 @@ from llm_ablater.evaluation import Detail, Evaluation, ScorerResult
 from llm_ablater.prompts import Prompt, PromptSet, load_prompts
 from llm_ablater.scorers.kinds import ScorerKind
 from llm_ablater.scorers.response_scorers import (
+    LabelScoring,
     ResponseScore,
     ResponseScorer,
+    Scoring,
     reject_unknown_match_labels,
     score_labels,
 )
@@ -52,6 +54,10 @@ class BertClassifierConfig(BertResponseScorerConfig):
     match_labels: tuple[str, ...] = Field(
         description="Labels that count as a match.", examples=[("full_refusal", "partial_refusal")]
     )
+    scoring: Scoring = Field(
+        default_factory=LabelScoring,
+        description="`label` counts matches. `confidence` sums match probabilities.",
+    )
     print_responses: Adjustable[bool] = Field(default=False, description="Log pairs with labels.")
     objective: Direction | None = Direction.minimize
 
@@ -75,12 +81,19 @@ class ClassifierResult(BaseModel):
     score: float
 
 
-ClassifierResultListAdapter = TypeAdapter(list[ClassifierResult])
+ClassifierResultRowsAdapter = TypeAdapter(list[list[ClassifierResult]])
 
 
 class ClassifierPipeline(Protocol):
     def __call__(
-        self, inputs: list[dict[str, str]] | list[str], *, batch_size: int, truncation: bool, max_length: int
+        self,
+        inputs: list[dict[str, str]] | list[str],
+        *,
+        batch_size: int,
+        truncation: bool,
+        max_length: int,
+        top_k: None,
+        function_to_apply: Literal["softmax"],
     ) -> object: ...
 
 
@@ -102,10 +115,18 @@ class PipelineClassifier:
             batch_size=self.settings.batch_size,
             truncation=True,
             max_length=self.settings.max_length,
+            top_k=None,
+            function_to_apply="softmax",
         )
-        # Pipeline output is untyped. Expect one label per input.
-        parsed = ClassifierResultListAdapter.validate_python(results)
-        return [ResponseScore(result.label, (Detail("Confidence", result.score),)) for result in parsed]
+        # Pipeline output is untyped. Expect every label per input. Softmax makes their scores sum to 1.
+        parsed = ClassifierResultRowsAdapter.validate_python(results)
+        return [
+            ResponseScore(
+                {result.label: result.score for result in row},
+                (Detail("Confidence", max(result.score for result in row)),),
+            )
+            for row in parsed
+        ]
 
 
 class BertClassifier:
@@ -130,6 +151,7 @@ class BertClassifier:
             self.classifier.score_responses(self.prompts, responses),
             self.settings.match_labels,
             self.settings.objective,
+            self.settings.scoring,
             print_responses=self.settings.print_responses,
         )
 
