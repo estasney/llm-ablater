@@ -79,7 +79,7 @@ class LabelPipeline:
 
     def score_responses(self, prompts: Sequence[Prompt], responses: Sequence[str]) -> list[ResponseScore]:
         """The first label a response gets stays. Details of every step it went through are kept."""
-        scores = [ResponseScore({})] * len(responses)
+        scores = [ResponseScore(None)] * len(responses)
         for step in self.steps:
             unlabeled = [index for index, score in enumerate(scores) if score.label is None]
             if not unlabeled:

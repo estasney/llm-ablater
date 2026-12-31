@@ -306,7 +306,7 @@ class PerplexityResponseScorer:
                 )
             case unknown:
                 assert_never(unknown)
-        return ResponseScore({self.settings.label: 1.0} if outside else {}, details)
+        return ResponseScore({self.settings.label: 1.0} if outside else None, details)
 
 
 def fit_upper_percentile(baseline: Sequence[float], percentile: float) -> float:

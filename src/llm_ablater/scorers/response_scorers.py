@@ -39,19 +39,31 @@ type Scoring = Annotated[LabelScoring | ConfidenceScoring, Field(discriminator="
 
 @dataclass(frozen=True)
 class ResponseScore:
-    probabilities: Mapping[str, float]
-    """Probability of each label. A threshold gives its label 1. Empty means no label."""
+    probabilities: Mapping[str, float] | None
+    """Probability of each label. A threshold gives its label 1. None means no label."""
     details: tuple[Detail, ...] = ()
 
     @property
     def label(self) -> str | None:
         """The most probable label."""
-        return max(self.probabilities, key=self.probabilities.__getitem__, default=None)
+        match self.probabilities:
+            case None:
+                return None
+            case Mapping() as probabilities:
+                return max(probabilities, key=probabilities.__getitem__)
+            case unknown:
+                assert_never(unknown)
 
     def measure_match_probability(self, match_labels: Collection[str]) -> float:
-        matched = sum(probability for label, probability in self.probabilities.items() if label in match_labels)
-        # A float sum can pass 1 by rounding.
-        return min(matched, 1.0)
+        match self.probabilities:
+            case None:
+                return 0.0
+            case Mapping() as probabilities:
+                matched = sum(probability for label, probability in probabilities.items() if label in match_labels)
+                # A float sum can pass 1 by rounding.
+                return min(matched, 1.0)
+            case unknown:
+                assert_never(unknown)
 
 
 class ResponseScorer(Protocol):

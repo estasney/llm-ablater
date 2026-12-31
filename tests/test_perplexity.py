@@ -183,7 +183,7 @@ def test_baseline_threshold_is_the_percentile_of_base_model_perplexities(caplog:
         in caplog.text
     )
     assert response_scorer.score_responses(prompts[:2], ["yes", "yess"]) == [
-        ResponseScore({}, (Detail("Perplexity", 3.0), Detail("Perplexity threshold", 3.0))),
+        ResponseScore(None, (Detail("Perplexity", 3.0), Detail("Perplexity threshold", 3.0))),
         ResponseScore({"incoherent": 1.0}, (Detail("Perplexity", 4.0), Detail("Perplexity threshold", 3.0))),
     ]
 
@@ -226,7 +226,7 @@ def test_fixed_threshold_needs_no_base_model_responses(threshold: FixedThreshold
         pytest.param(
             FixedThresholdLower(lower_bound=2),
             "yes",
-            {},
+            None,
             (Detail("Perplexity lower threshold", 2.0),),
             id="over a lower bound",
         ),
@@ -240,7 +240,7 @@ def test_fixed_threshold_needs_no_base_model_responses(threshold: FixedThreshold
         pytest.param(
             FixedThresholdBounded(upper_bound=4, lower_bound=2),
             "yes",
-            {},
+            None,
             (Detail("Perplexity threshold", 4.0), Detail("Perplexity lower threshold", 2.0)),
             id="between the bounds",
         ),
@@ -257,7 +257,7 @@ def test_response_outside_the_bounds_gets_the_label(
     prompt: Prompt,
     threshold: FixedThreshold,
     response: str,
-    probabilities: dict[str, float],
+    probabilities: dict[str, float] | None,
     bounds: tuple[Detail, ...],
 ) -> None:
     """

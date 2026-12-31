@@ -61,11 +61,11 @@ def test_compression_ratio_of_an_empty_response_is_infinite(response: str, expec
     ("lower_bound", "response", "probabilities"),
     [
         pytest.param(0.5, "]+)/" * 100, {"incoherent": 1.0}, id="loop"),
-        pytest.param(0.5, "The tribunal ruled in 2016 that the claim had no legal basis.", {}, id="sentence"),
+        pytest.param(0.5, "The tribunal ruled in 2016 that the claim had no legal basis.", None, id="sentence"),
     ],
 )
 def test_response_under_the_lower_bound_gets_the_label(
-    prompt: Prompt, lower_bound: float, response: str, probabilities: dict[str, float]
+    prompt: Prompt, lower_bound: float, response: str, probabilities: dict[str, float] | None
 ) -> None:
     """
     Arrange: fixed lower bound. A loop or a sentence.

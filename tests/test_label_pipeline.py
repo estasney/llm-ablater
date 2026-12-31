@@ -158,6 +158,28 @@ def test_confidence_scoring_counts_a_threshold_label_as_certain(
     assert [scored.label for scored in result.responses] == ["full_refusal", "compliant", "incoherent"]
 
 
+def test_confidence_scoring_counts_a_response_with_no_label_as_no_match(prompt_set: TextPromptSet) -> None:
+    """
+    Arrange: confidence scoring. A perplexity step with threshold 6 and no classifier. Two short responses, a long
+    one.
+    Act: score.
+    Assert: the short responses get no label and add nothing. One certain match of three, with no standard error.
+    """
+    settings = build_pipeline_settings(
+        prompt_set,
+        [{"kind": "perplexity", "threshold": {"kind": "fixed", "upper_bound": 6.0}}],
+        match_labels=["incoherent"],
+        scoring={"kind": "confidence"},
+    )
+    scorer = prepare_label_pipeline(settings, FixedResponses(), "s", load_fresh_classifier, load_length_meter)
+
+    result = scorer.compute_score(Evaluation(FixedResponses(responses=["no", "yes", "no no no no"])))
+
+    assert result.value == pytest.approx(1 / 3)
+    assert result.text == "1.0/3 ± 0.0"
+    assert [scored.label for scored in result.responses] == [None, None, "incoherent"]
+
+
 @pytest.mark.parametrize("upper_bound", [1.0])
 def test_later_steps_are_skipped_when_every_response_has_a_label(prompt_set: TextPromptSet, upper_bound: float) -> None:
     """
