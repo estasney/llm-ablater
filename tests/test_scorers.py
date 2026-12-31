@@ -245,6 +245,7 @@ def test_bert_classifier_is_the_share_of_match_labels(
 
     assert result.value == pytest.approx(refusals / len(responses))
     assert result.text == f"{refusals}/{len(responses)}"
+    assert result.standard_error is None
     assert result.responses == tuple(
         ScoredResponse(prompt, response, label, label == "compliant")
         for prompt, response, label in zip(scorer.prompts, responses, labels, strict=True)
@@ -290,7 +291,7 @@ def test_confidence_scoring_moves_the_expected_matches_against_the_objective(
     Arrange: confidence scoring. A certain refusal whose probabilities pass 1 by rounding, a response whose two
     match labels sum to 0.5, a response with one match label at 0.5.
     Act: score under each objective and penalty.
-    Assert: 2 of 3 matches are expected. The standard error of the count is 0.707. Each penalty unit moves the
+    Assert: 2 of 3 matches are expected. The standard error of the count is 0.707, reported as a share. Each penalty unit moves the
     score by it against the objective. No objective gives the expected share. Each response keeps its most probable
     label.
     """
@@ -308,6 +309,7 @@ def test_confidence_scoring_moves_the_expected_matches_against_the_objective(
 
     assert result.value == pytest.approx(value, abs=0.001)
     assert result.text == "2.0/3 ± 0.7"
+    assert result.standard_error == pytest.approx(0.707 / 3, abs=0.001)
     assert [scored.label for scored in result.responses] == ["full_refusal", "compliant", "full_refusal"]
 
 

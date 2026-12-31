@@ -203,7 +203,9 @@ def run_study[P: BaseModel](
     objectives = [scorer for scorer in scorers if scorer.objective is not None]
     model.reset_adapters()
     baseline_results = run_scorers(scorers, model.outputs)
-    baseline = {name: Score(result.value, result.text) for name, result in baseline_results.items()}
+    baseline = {
+        name: Score(result.value, result.text, result.standard_error) for name, result in baseline_results.items()
+    }
     logger.info("Baseline scores: %s", ", ".join(f"{name}: {score.text}" for name, score in baseline.items()))
 
     with open_storage(config, existing) as storage:
@@ -242,9 +244,13 @@ def run_study[P: BaseModel](
             method.apply_parameters(model, parameters)
             logger.info("* Evaluating...")
             results = run_scorers(scorers, model.outputs)
-            scores = {name: Score(result.value, result.text) for name, result in results.items()}
+            scores = {name: Score(result.value, result.text, result.standard_error) for name, result in results.items()}
             trial.set_user_attr("parameters", parameters.model_dump(mode="json"))
             trial.set_user_attr("scores", {name: asdict(score) for name, score in scores.items()})
+            # The dashboard plots a number only from its own attribute.
+            for name, score in scores.items():
+                if score.standard_error is not None:
+                    trial.set_user_attr(f"{name} standard error", score.standard_error)
             for name, score in scores.items():
                 logger.info("  * %s: %s (baseline %s)", name, score.text, baseline[name].text)
             elapsed = clock() - start

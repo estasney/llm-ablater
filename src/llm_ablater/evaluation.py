@@ -37,6 +37,8 @@ class Evaluation:
 class Score:
     value: float
     text: str
+    standard_error: float | None = None
+    """In the unit of the value. None for a score with no known spread."""
 
 
 @dataclass(frozen=True)
@@ -59,6 +61,7 @@ class ScorerResult:
     value: float
     text: str
     responses: tuple[ScoredResponse, ...] = ()
+    standard_error: float | None = None
 
 
 class Scorer(Protocol):

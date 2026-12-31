@@ -115,6 +115,11 @@ def score_labels(
             # Standard error of the match count. A certain label adds none.
             error = math.sqrt(sum(probability * (1 - probability) for probability in probabilities))
             value = move_against_objective(expected, penalty * error, objective) / len(prompts)
-            return ScorerResult(value=value, text=f"{expected:.1f}/{len(prompts)} ± {error:.1f}", responses=scored)
+            return ScorerResult(
+                value=value,
+                text=f"{expected:.1f}/{len(prompts)} ± {error:.1f}",
+                responses=scored,
+                standard_error=error / len(prompts),
+            )
         case unknown:
             assert_never(unknown)
